@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import json
 import logging
@@ -11,6 +12,7 @@ import re
 import threading
 import time
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -38,6 +40,9 @@ GITHUB_REPO = os.environ.get("KANANA_GITHUB_REPO", "creatorjosephkr/kanana-chat"
 DATA_DIR = Path(os.environ.get("KANANA_DATA_DIR", Path.home() / ".kanana-bear"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 SETTINGS_PATH = DATA_DIR / "settings.json"
+HISTORY_PATH = DATA_DIR / "chat_history.json"
+MEDIA_DIR = DATA_DIR / "media"
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 FRONTEND_DIR = Path(
     os.environ.get(
         "KANANA_FRONTEND_DIR",
@@ -147,10 +152,21 @@ def check_github_update(force: bool = False) -> dict[str, Any]:
         }
 
 
+STYLE_PROMPTS: dict[str, str] = {
+    "friendly": "친근하고 따뜻한 친구처럼 다정하게 반말로 대화하세요.",
+    "polite": "항상 정중하고 부드러운 존댓말(해요체)로 예의 바르게 대화하세요.",
+    "concise": "불필요한 미사여구 없이 핵심만 짧고 명확하게 정리해서 답변하세요.",
+    "teacher": "친절한 선생님처럼 이해하기 쉽게 단계별 설명과 예시를 들어 설명하세요.",
+    "playful": "밝고 유쾌하며 귀여운 말투로 적절한 이모지를 섞어 즐겁게 대화하세요.",
+}
+
+
 class UserSettings(BaseModel):
     bot_name: str = "카나나곰"
     user_name: str = ""
     honorific: str = "님"
+    chat_style: str = "friendly"
+    custom_instructions: str = ""
     onboarded: bool = False
 
 
@@ -176,17 +192,18 @@ def build_system_prompt(settings: UserSettings) -> str:
     bot = (settings.bot_name or "카나나곰").strip()
     user = (settings.user_name or "").strip()
     honorific = (settings.honorific or "").strip()
+    style_key = (settings.chat_style or "friendly").strip()
+    style_rule = STYLE_PROMPTS.get(style_key, STYLE_PROMPTS["friendly"])
+    custom = (settings.custom_instructions or "").strip()
+
+    parts = [f"당신의 이름은 '{bot}'입니다. 당신은 귀엽고 똑똑한 곰돌이 AI 어시스턴트입니다."]
     if user:
-        call_name = f"{user}{honorific}"
-        return (
-            f"당신의 이름은 '{bot}'입니다. 당신은 귀엽고 다정한 곰돌이 AI 친구입니다. "
-            f"사용자를 항상 '{call_name}'이라고 자연스럽고 친근하게 불러주세요. "
-            f"이미지나 음성이 함께 들어오면 내용을 정확히 이해해서 한국어로 간결하고 따뜻하게 답변하세요."
-        )
-    return (
-        f"당신의 이름은 '{bot}'입니다. 당신은 귀엽고 다정한 곰돌이 AI 친구입니다. "
-        f"이미지나 음성이 함께 들어오면 내용을 정확히 이해해서 한국어로 간결하고 따뜻하게 답변하세요."
-    )
+        parts.append(f"사용자를 항상 '{user}{honorific}'이라고 자연스럽게 불러주세요.")
+    parts.append(style_rule)
+    if custom:
+        parts.append(f"[맞춤 지침 / 역할]\n{custom}")
+    parts.append("이미지나 음성이 함께 들어오면 내용을 정확히 이해해서 한국어로 답변하세요.")
+    return "\n".join(parts)
 
 
 def pick_device_and_dtype() -> tuple[str, torch.dtype]:
@@ -215,6 +232,9 @@ class TurnRecord:
     text: str | None = None
     image: Image.Image | None = None
     audio: np.ndarray | None = None
+    image_file: str | None = None
+    audio_sec: float = 0.0
+    timestamp: str = ""
 
 
 @dataclass
@@ -230,7 +250,97 @@ class ModelState:
 
 
 state = ModelState()
-sessions: dict[str, list[TurnRecord]] = {}
+persistent_history: list[TurnRecord] = []
+
+
+def _load_history_from_disk() -> list[TurnRecord]:
+    if not HISTORY_PATH.exists():
+        return []
+    try:
+        items = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+        records: list[TurnRecord] = []
+        for item in items:
+            img_obj = None
+            img_file = item.get("image_file")
+            if img_file:
+                img_path = MEDIA_DIR / img_file
+                if img_path.exists():
+                    try:
+                        img_obj = Image.open(img_path).convert("RGB")
+                    except Exception:
+                        img_file = None
+                else:
+                    img_file = None
+            records.append(
+                TurnRecord(
+                    role=item.get("role", "user"),
+                    text=item.get("text"),
+                    image=img_obj,
+                    image_file=img_file,
+                    audio_sec=float(item.get("audio_sec") or 0.0),
+                    timestamp=str(item.get("timestamp") or ""),
+                )
+            )
+        return records
+    except Exception as exc:
+        logger.warning("Failed to load chat_history.json: %s", exc)
+        return []
+
+
+def _save_history_to_disk(records: list[TurnRecord]) -> None:
+    try:
+        serialized = [
+            {
+                "role": r.role,
+                "text": r.text,
+                "image_file": r.image_file,
+                "audio_sec": r.audio_sec,
+                "timestamp": r.timestamp,
+            }
+            for r in records
+        ]
+        HISTORY_PATH.write_text(
+            json.dumps(serialized, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception as exc:
+        logger.warning("Failed to save chat_history.json: %s", exc)
+
+
+def _clear_history_on_disk() -> None:
+    persistent_history.clear()
+    if HISTORY_PATH.exists():
+        try:
+            HISTORY_PATH.unlink()
+        except Exception:
+            pass
+    for p in MEDIA_DIR.glob("*"):
+        try:
+            p.unlink()
+        except Exception:
+            pass
+
+
+def _serialize_turn_for_ui(r: TurnRecord) -> dict[str, Any]:
+    image_data_url = None
+    if r.image_file:
+        img_path = MEDIA_DIR / r.image_file
+        if img_path.exists():
+            try:
+                b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
+                image_data_url = f"data:image/jpeg;base64,{b64}"
+            except Exception:
+                pass
+    return {
+        "role": r.role,
+        "text": r.text or "",
+        "image_data_url": image_data_url,
+        "audio_sec": r.audio_sec,
+        "timestamp": r.timestamp,
+    }
+
+
+persistent_history = _load_history_from_disk()
 
 
 def _load_model_sync() -> None:
@@ -399,19 +509,27 @@ async def get_settings() -> UserSettings:
 
 @app.post("/api/settings")
 async def update_settings(payload: UserSettings) -> UserSettings:
+    style = payload.chat_style if payload.chat_style in STYLE_PROMPTS else "friendly"
     cleaned = UserSettings(
         bot_name=(payload.bot_name or "카나나곰").strip()[:20] or "카나나곰",
         user_name=(payload.user_name or "").strip()[:20],
         honorific=(payload.honorific or "").strip()[:10],
+        chat_style=style,
+        custom_instructions=(payload.custom_instructions or "").strip()[:600],
         onboarded=True,
     )
     save_settings(cleaned)
     return cleaned
 
 
+@app.get("/api/history")
+async def get_history() -> JSONResponse:
+    return JSONResponse({"messages": [_serialize_turn_for_ui(r) for r in persistent_history]})
+
+
 @app.post("/api/reset")
 async def reset_session(session_id: str = Form("default")) -> JSONResponse:
-    sessions.pop(session_id, None)
+    _clear_history_on_disk()
     return JSONResponse({"ok": True})
 
 
@@ -419,6 +537,7 @@ async def reset_session(session_id: str = Form("default")) -> JSONResponse:
 async def chat(
     session_id: str = Form("default"),
     text: str = Form(""),
+    timestamp: str = Form(""),
     image: UploadFile | None = File(None),
     audio: UploadFile | None = File(None),
 ) -> JSONResponse:
@@ -430,13 +549,17 @@ async def chat(
 
     clean_text = text.strip() or None
     pil_image: Image.Image | None = None
+    saved_image_file: str | None = None
     audio_wave: np.ndarray | None = None
+    audio_sec = 0.0
 
     if image is not None:
         raw_img = await image.read()
         if raw_img:
             try:
                 pil_image = _prepare_image(raw_img)
+                saved_image_file = f"{uuid.uuid4().hex}.jpg"
+                pil_image.save(MEDIA_DIR / saved_image_file, format="JPEG", quality=85)
             except Exception as exc:
                 raise HTTPException(status_code=400, detail=f"이미지 처리 오류: {exc}") from exc
 
@@ -445,19 +568,23 @@ async def chat(
         if raw_aud:
             try:
                 audio_wave = _prepare_audio(raw_aud)
+                audio_sec = round(float(audio_wave.size) / float(TARGET_SR), 1)
             except Exception as exc:
                 raise HTTPException(status_code=400, detail=f"음성 처리 오류: {exc}") from exc
 
     if clean_text is None and pil_image is None and audio_wave is None:
         raise HTTPException(status_code=400, detail="메시지, 이미지, 또는 음성을 입력해 주세요.")
 
-    history = sessions.setdefault(session_id, [])
-    history.append(
+    user_ts = timestamp.strip() or time.strftime("%H:%M")
+    persistent_history.append(
         TurnRecord(
             role="user",
             text=clean_text,
             image=pil_image,
             audio=audio_wave,
+            image_file=saved_image_file,
+            audio_sec=audio_sec,
+            timestamp=user_ts,
         )
     )
 
@@ -465,16 +592,18 @@ async def chat(
     t0 = time.perf_counter()
     async with state.lock:
         try:
-            reply = await asyncio.to_thread(_run_inference_sync, list(history), settings)
+            reply = await asyncio.to_thread(_run_inference_sync, list(persistent_history), settings)
         except Exception as exc:
-            history.pop()
+            persistent_history.pop()
             logger.exception("Inference error")
             raise HTTPException(status_code=500, detail=f"추론 중 오류: {exc}") from exc
     elapsed = round(time.perf_counter() - t0, 2)
 
-    history.append(TurnRecord(role="assistant", text=reply))
-    if len(history) > MAX_HISTORY_TURNS * 2:
-        del history[:-MAX_HISTORY_TURNS]
+    bot_ts = time.strftime("%H:%M")
+    persistent_history.append(TurnRecord(role="assistant", text=reply, timestamp=bot_ts))
+    if len(persistent_history) > 100:
+        del persistent_history[:-100]
+    _save_history_to_disk(persistent_history)
 
     return JSONResponse(
         {

@@ -64,6 +64,8 @@
   const userNameInput = document.getElementById("userNameInput");
   const honorificInput = document.getElementById("honorificInput");
   const honorificChips = document.getElementById("honorificChips");
+  const styleChips = document.getElementById("styleChips");
+  const customInstructionsInput = document.getElementById("customInstructionsInput");
   const profilePreview = document.getElementById("profilePreview");
   const updateBanner = document.getElementById("updateBanner");
   const updateBannerText = document.getElementById("updateBannerText");
@@ -80,8 +82,11 @@
     bot_name: "카나나곰",
     user_name: "",
     honorific: "님",
+    chat_style: "friendly",
+    custom_instructions: "",
     onboarded: false,
   };
+  let selectedStyle = "friendly";
   let isReady = false;
   let isBusy = false;
   let pendingImageFile = null;
@@ -132,11 +137,15 @@
     const bot = (botNameInput.value || "카나나곰").trim() || "카나나곰";
     const u = (userNameInput.value || "").trim();
     const h = (honorificInput.value || "").trim();
-    if (u) {
-      profilePreview.textContent = `안녕, ${u}${h}! 나는 ${bot}이야 🐻`;
-    } else {
-      profilePreview.textContent = `안녕! 나는 ${bot}이야 🐻 무엇을 도와줄까?`;
-    }
+    const call = u ? `${u}${h}` : "";
+    const samples = {
+      friendly: call ? `안녕, ${call}! 나는 ${bot}이야 🐻` : `안녕! 나는 ${bot}이야 🐻`,
+      polite: call ? `안녕하세요, ${call}! ${bot}입니다 🐻` : `안녕하세요! ${bot}입니다 🐻`,
+      concise: call ? `${call}, 무엇을 도와드릴까요?` : `${bot} 준비 완료. 질문해 주세요.`,
+      teacher: call ? `${call}, 궁금한 걸 차근차근 같이 알아볼까요? 🐻` : `궁금한 걸 차근차근 같이 알아볼까요? 🐻`,
+      playful: call ? `야호! ${call} 반가워요~ ${bot} 출동! 🐻✨` : `야호! 반가워요~ ${bot} 출동! 🐻✨`,
+    };
+    profilePreview.textContent = samples[selectedStyle] || samples.friendly;
   }
 
   function syncSettingsToUI() {
@@ -150,9 +159,14 @@
     botNameInput.value = settings.bot_name || "카나나곰";
     userNameInput.value = settings.user_name || "";
     honorificInput.value = settings.honorific ?? "님";
+    selectedStyle = settings.chat_style || "friendly";
+    customInstructionsInput.value = settings.custom_instructions || "";
 
     Array.from(honorificChips.querySelectorAll(".chip")).forEach((chip) => {
       chip.classList.toggle("active", chip.dataset.val === honorificInput.value);
+    });
+    Array.from(styleChips.querySelectorAll(".chip")).forEach((chip) => {
+      chip.classList.toggle("active", chip.dataset.style === selectedStyle);
     });
     updateProfilePreview();
   }
@@ -177,7 +191,7 @@
     appendBotMessage(greet);
   }
 
-  function appendUserMessage({ text, imageUrl, audioSec }) {
+  function appendUserMessage({ text, imageUrl, audioSec, timeText }) {
     const row = document.createElement("div");
     row.className = "msg-row user";
 
@@ -210,7 +224,7 @@
 
     const time = document.createElement("span");
     time.className = "msg-time";
-    time.textContent = formatTime();
+    time.textContent = timeText || formatTime();
 
     line.appendChild(bubble);
     line.appendChild(time);
@@ -285,7 +299,7 @@
     return html;
   }
 
-  function appendBotMessage(text, isTyping = false) {
+  function appendBotMessage(text, isTyping = false, timeText = "") {
     const row = document.createElement("div");
     row.className = "msg-row bot";
 
@@ -314,7 +328,7 @@
 
     const time = document.createElement("span");
     time.className = "msg-time";
-    time.textContent = isTyping ? "" : formatTime();
+    time.textContent = isTyping ? "" : timeText || formatTime();
 
     line.appendChild(bubble);
     line.appendChild(time);
@@ -498,6 +512,7 @@
       const form = new FormData();
       form.append("session_id", SESSION_ID);
       form.append("text", text);
+      form.append("timestamp", formatTime());
       if (imgFile) form.append("image", imgFile, imgFile.name || "image.png");
       if (audBlob) form.append("audio", audBlob, "voice.wav");
 
@@ -614,12 +629,23 @@
     updateProfilePreview();
   });
 
+  styleChips.addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    selectedStyle = chip.dataset.style || "friendly";
+    Array.from(styleChips.querySelectorAll(".chip")).forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+    updateProfilePreview();
+  });
+
   profileForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
       bot_name: botNameInput.value.trim() || "카나나곰",
       user_name: userNameInput.value.trim(),
       honorific: honorificInput.value.trim(),
+      chat_style: selectedStyle,
+      custom_instructions: customInstructionsInput.value.trim(),
       onboarded: true,
     };
     try {
@@ -629,10 +655,13 @@
         body: JSON.stringify(payload),
       });
       if (res.ok) {
+        const hadMessages = chatBody.querySelectorAll(".msg-row.user").length > 0;
         settings = await res.json();
         syncSettingsToUI();
         profileModal.classList.add("hidden");
-        addWelcomeMessage();
+        if (!hadMessages) {
+          addWelcomeMessage();
+        }
       }
     } catch (err) {
       alert("설정 저장 실패: " + err.message);
@@ -719,6 +748,37 @@
     } catch {}
   }
 
+  async function restoreHistoryOrWelcome() {
+    try {
+      const res = await fetch(`${API_BASE}/api/history`);
+      if (res.ok) {
+        const data = await res.json();
+        const msgs = data.messages || [];
+        if (msgs.length > 0) {
+          chatBody.querySelectorAll(".date-pill, .msg-row").forEach((el) => el.remove());
+          const pill = document.createElement("div");
+          pill.className = "date-pill";
+          pill.textContent = "이전 대화 이어서 보기";
+          chatBody.appendChild(pill);
+          for (const m of msgs) {
+            if (m.role === "user") {
+              appendUserMessage({
+                text: m.text,
+                imageUrl: m.image_data_url,
+                audioSec: m.audio_sec || 0,
+                timeText: m.timestamp,
+              });
+            } else {
+              appendBotMessage(m.text, false, m.timestamp);
+            }
+          }
+          return;
+        }
+      }
+    } catch {}
+    addWelcomeMessage();
+  }
+
   async function pollHealth() {
     try {
       const res = await fetch(`${API_BASE}/api/health`);
@@ -734,7 +794,7 @@
         }
         await loadSettings();
         setupOverlay.classList.add("hidden");
-        addWelcomeMessage();
+        await restoreHistoryOrWelcome();
         checkForUpdates(false);
         if (!settings.onboarded) {
           profileModal.classList.remove("hidden");

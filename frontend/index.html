@@ -63,6 +63,22 @@
             <input type="text" id="honorificInput" maxlength="10" placeholder="직접 입력 (예: 쌤, 대표님)" value="님" />
           </div>
 
+          <div class="field">
+            <span>대화 스타일</span>
+            <div class="chip-row" id="styleChips">
+              <button type="button" class="chip active" data-style="friendly">다정하게(반말)</button>
+              <button type="button" class="chip" data-style="polite">공손하게(존댓말)</button>
+              <button type="button" class="chip" data-style="concise">핵심만 간결히</button>
+              <button type="button" class="chip" data-style="teacher">친절한 선생님</button>
+              <button type="button" class="chip" data-style="playful">유쾌·귀엽게</button>
+            </div>
+          </div>
+
+          <label class="field">
+            <span>맞춤 지침 / 역할</span>
+            <textarea id="customInstructionsInput" rows="3" maxlength="600" placeholder="예: 초등학생도 이해할 수 있게 설명하는 과학 선생님 역할을 해줘."></textarea>
+          </label>
+
           <button type="submit" class="primary-btn">저장하고 대화하기</button>
         </form>
 
@@ -127,11 +143,11 @@
         </div>
       </div>
       <div class="header-actions">
-        <button class="icon-btn" id="resetBtn" title="새 대화" aria-label="새 대화">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
+        <button class="new-chat-btn" id="resetBtn" title="새 채팅 시작" aria-label="새 채팅 시작">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14" />
           </svg>
+          <span>새 채팅</span>
         </button>
         <button class="icon-btn sponsor-btn" id="sponsorBtn" title="후원하기" aria-label="후원하기">
           <img src="spon/spon.svg" alt="후원하기" class="sponsor-icon" />

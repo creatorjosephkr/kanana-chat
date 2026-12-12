@@ -172,6 +172,27 @@ html, body {
   background: rgba(60, 30, 30, 0.08);
 }
 
+.new-chat-btn {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid #EAD564;
+  border-radius: 999px;
+  background: #FFF6CC;
+  color: var(--kakao-brown);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 2px;
+  transition: background 0.15s;
+}
+
+.new-chat-btn:hover {
+  background: var(--kakao-yellow);
+}
+
 /* Chat Body */
 .chat-body {
   position: relative;
@@ -709,7 +730,9 @@ html, body {
 
 .modal-card {
   width: 100%;
-  max-width: 340px;
+  max-width: 348px;
+  max-height: 88vh;
+  overflow-y: auto;
   background: #FFFFFF;
   border-radius: 20px;
   padding: 18px;
@@ -788,17 +811,22 @@ html, body {
   color: var(--kakao-brown);
 }
 
-.field input {
+.field input,
+.field textarea {
   width: 100%;
   padding: 9px 11px;
   border-radius: 10px;
   border: 1px solid #DDE3EA;
-  font-size: 13px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
   outline: none;
+  resize: vertical;
   transition: border-color 0.15s;
 }
 
-.field input:focus {
+.field input:focus,
+.field textarea:focus {
   border-color: var(--kakao-brown);
 }
 
