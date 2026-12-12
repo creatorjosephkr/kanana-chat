@@ -255,13 +255,15 @@
     dlBtn.innerHTML = DOWNLOAD_ICON_SVG;
     dlBtn.addEventListener("click", async () => {
       const filename = makeExportFilename("KananaGom-msg");
-      await saveMarkdownFile(String(rawText).trimEnd() + "\n", filename);
-      dlBtn.classList.add("copied");
-      dlBtn.innerHTML = CHECK_ICON_SVG;
-      setTimeout(() => {
-        dlBtn.classList.remove("copied");
-        dlBtn.innerHTML = DOWNLOAD_ICON_SVG;
-      }, 1500);
+      const saved = await saveMarkdownFile(String(rawText).trimEnd() + "\n", filename);
+      if (saved) {
+        dlBtn.classList.add("copied");
+        dlBtn.innerHTML = CHECK_ICON_SVG;
+        setTimeout(() => {
+          dlBtn.classList.remove("copied");
+          dlBtn.innerHTML = DOWNLOAD_ICON_SVG;
+        }, 1500);
+      }
     });
 
     wrap.appendChild(copyBtn);
@@ -315,19 +317,39 @@
   }
 
   async function saveMarkdownFile(md, filename) {
-    if (window.__TAURI__) {
+    try {
+      const res = await fetch(`${API_BASE}/api/export-markdown`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename, content: md, choose_path: true }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.cancelled) return false;
+        showToast(`저장됨: ${data.filename || filename}`);
+        return true;
+      }
+    } catch {}
+
+    if (typeof window.showSaveFilePicker === "function") {
       try {
-        const res = await fetch(`${API_BASE}/api/export-markdown`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filename, content: md }),
+        const handle = await window.showSaveFilePicker({
+          suggestedName: filename,
+          types: [
+            {
+              description: "Markdown 파일",
+              accept: { "text/markdown": [".md"] },
+            },
+          ],
         });
-        if (res.ok) {
-          const data = await res.json();
-          showToast(`다운로드 폴더에 저장됨: ${data.filename || filename}`);
-          return;
-        }
-      } catch {}
+        const writable = await handle.createWritable();
+        await writable.write(md);
+        await writable.close();
+        showToast(`저장됨: ${handle.name || filename}`);
+        return true;
+      } catch (err) {
+        if (err?.name === "AbortError") return false;
+      }
     }
 
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
@@ -340,6 +362,7 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`마크다운 저장됨: ${filename}`);
+    return true;
   }
 
   async function copyConversation() {

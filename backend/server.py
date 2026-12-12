@@ -9,6 +9,7 @@ import math
 import os
 import platform
 import re
+import subprocess
 import threading
 import time
 import urllib.request
@@ -536,6 +537,81 @@ async def reset_session(session_id: str = Form("default")) -> JSONResponse:
 class MarkdownExportRequest(BaseModel):
     filename: str = ""
     content: str = ""
+    choose_path: bool = True
+
+
+def _open_save_markdown_dialog(default_name: str, initial_dir: Path) -> tuple[Path | None, bool, bool]:
+    """Open native OS Save File dialog. Returns (chosen_path, cancelled, dialog_supported)."""
+    sys_name = platform.system().lower()
+    env = os.environ.copy()
+    env["KANANA_DEFAULT_NAME"] = default_name
+    env["KANANA_INITIAL_DIR"] = str(initial_dir)
+
+    if sys_name == "darwin":
+        script = (
+            'set defName to system attribute "KANANA_DEFAULT_NAME"\n'
+            'set initDir to system attribute "KANANA_INITIAL_DIR"\n'
+            'tell current application\n'
+            '  activate\n'
+            '  set chosenFile to choose file name with prompt "대화 내용 저장 (.md)" default name defName default location (POSIX file initDir)\n'
+            '  return POSIX path of chosenFile\n'
+            'end tell'
+        )
+        proc = subprocess.run(
+            ["/usr/bin/osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=300,
+        )
+        if proc.returncode == 0:
+            raw = proc.stdout.strip()
+            if raw:
+                return Path(raw), False, True
+            return None, True, True
+        err_text = (proc.stderr or "").lower()
+        if "-128" in err_text or "cancel" in err_text:
+            return None, True, True
+        logger.warning("macOS save dialog failed: %s", proc.stderr)
+        return None, False, False
+
+    if sys_name == "windows":
+        ps_script = (
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$owner = New-Object System.Windows.Forms.Form; "
+            "$owner.TopMost = $true; "
+            "$dlg = New-Object System.Windows.Forms.SaveFileDialog; "
+            "$dlg.Title = '대화 내용 저장 (.md)'; "
+            "$dlg.Filter = 'Markdown 파일 (*.md)|*.md|모든 파일 (*.*)|*.*'; "
+            "$dlg.DefaultExt = 'md'; "
+            "$dlg.AddExtension = $true; "
+            "$dlg.FileName = $env:KANANA_DEFAULT_NAME; "
+            "$dlg.InitialDirectory = $env:KANANA_INITIAL_DIR; "
+            "if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { "
+            "  Write-Output $dlg.FileName "
+            "} "
+            "$owner.Dispose()"
+        )
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            creationflags=creationflags,
+            timeout=300,
+        )
+        if proc.returncode == 0:
+            raw = proc.stdout.strip()
+            if raw:
+                return Path(raw), False, True
+            return None, True, True
+        logger.warning("Windows save dialog failed: %s", proc.stderr)
+        return None, False, False
+
+    return None, False, False
 
 
 @app.post("/api/export-markdown")
@@ -559,6 +635,24 @@ async def export_markdown(payload: MarkdownExportRequest) -> JSONResponse:
     except Exception:
         target_dir = DATA_DIR / "exports"
         target_dir.mkdir(parents=True, exist_ok=True)
+
+    if payload.choose_path:
+        try:
+            chosen, cancelled, supported = await asyncio.to_thread(
+                _open_save_markdown_dialog, safe_name, target_dir
+            )
+        except Exception as exc:
+            logger.warning("Native save dialog error: %s", exc)
+            chosen, cancelled, supported = None, False, False
+
+        if cancelled:
+            return JSONResponse({"ok": False, "cancelled": True})
+        if supported and chosen is not None:
+            if not chosen.suffix:
+                chosen = chosen.with_suffix(".md")
+            chosen.parent.mkdir(parents=True, exist_ok=True)
+            chosen.write_text(content, encoding="utf-8")
+            return JSONResponse({"ok": True, "filename": chosen.name, "path": str(chosen)})
 
     stem = Path(safe_name).stem
     suffix = Path(safe_name).suffix
