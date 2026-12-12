@@ -1,0 +1,19 @@
+[project]
+name = "kanana-bear-backend"
+version = "1.0.0"
+description = "Local multimodal inference server for kakaocorp/kanana-2-o-1.3b"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "torch>=2.5.0",
+    "transformers==5.22.2",
+    "accelerate>=1.2.0",
+    "pillow>=11.0.0",
+    "numpy>=1.26.0",
+    "soundfile>=0.12.1",
+    "scipy>=1.14.0",
+    "huggingface-hub>=0.27.0",
+    "safetensors>=0.4.5",
+]

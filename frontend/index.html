@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>나나곰 — 카나나 미니 챗봇</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Loading / Bootstrap Overlay -->
+    <div class="setup-overlay" id="setupOverlay">
+      <div class="setup-card">
+        <div class="bear-stage" id="setupBear"></div>
+        <h2 id="setupTitle">나나곰이 준비 중이에요</h2>
+        <p id="setupMessage">실행 환경과 모델을 불러오고 있어요...</p>
+        <div class="progress-track">
+          <div class="progress-bar indeterminate" id="setupProgressBar"></div>
+        </div>
+        <span class="setup-sub" id="setupSub">최초 1회만 다운로드하며, 다음부터는 바로 열려요</span>
+      </div>
+    </div>
+
+    <!-- Profile / Naming Modal -->
+    <div class="modal-backdrop hidden" id="profileModal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-bear" id="modalBear"></div>
+          <div>
+            <h3>친구 설정</h3>
+            <p>곰돌이 이름과 불러줄 호칭을 정해줘요</p>
+          </div>
+          <button class="icon-btn close-btn" id="closeModalBtn" title="닫기" aria-label="닫기">✕</button>
+        </div>
+
+        <div class="preview-bubble-wrap">
+          <div class="preview-bubble" id="profilePreview">안녕! 나나곰이야 🐻</div>
+        </div>
+
+        <form id="profileForm" class="profile-form">
+          <label class="field">
+            <span>챗봇 이름</span>
+            <input type="text" id="botNameInput" maxlength="20" placeholder="나나곰" value="나나곰" />
+          </label>
+
+          <label class="field">
+            <span>내 이름</span>
+            <input type="text" id="userNameInput" maxlength="20" placeholder="예: 민수 (비워두면 생략)" />
+          </label>
+
+          <div class="field">
+            <span>호칭</span>
+            <div class="chip-row" id="honorificChips">
+              <button type="button" class="chip active" data-val="님">님</button>
+              <button type="button" class="chip" data-val="야">야</button>
+              <button type="button" class="chip" data-val="아">아</button>
+              <button type="button" class="chip" data-val="오빠">오빠</button>
+              <button type="button" class="chip" data-val="언니">언니</button>
+              <button type="button" class="chip" data-val="선배">선배</button>
+              <button type="button" class="chip" data-val="">없음</button>
+            </div>
+            <input type="text" id="honorificInput" maxlength="10" placeholder="직접 입력 (예: 쌤, 대표님)" value="님" />
+          </div>
+
+          <button type="submit" class="primary-btn">저장하고 대화하기</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Header -->
+    <header class="chat-header">
+      <div class="header-left">
+        <div class="avatar-wrap">
+          <div class="header-bear" id="headerBear"></div>
+          <span class="status-dot loading" id="statusDot"></span>
+        </div>
+        <div class="header-info">
+          <div class="bot-title-row">
+            <h1 id="headerBotName">나나곰</h1>
+            <span class="device-pill" id="devicePill">로딩중</span>
+          </div>
+          <span class="bot-subtitle" id="headerSubtitle">텍스트 · 이미지 · 음성 챗봇</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" id="resetBtn" title="새 대화" aria-label="새 대화">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="이름·호칭 설정" aria-label="이름·호칭 설정">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Chat Messages -->
+    <main class="chat-body" id="chatBody">
+      <div class="drop-hint hidden" id="dropHint">여기에 이미지를 놓아 첨부하세요 📷</div>
+    </main>
+
+    <!-- Pending Attachments Preview -->
+    <div class="attachment-bar hidden" id="attachmentBar">
+      <div class="attach-chip hidden" id="imageChip">
+        <img id="imagePreview" alt="첨부 이미지" />
+        <button class="remove-attach" id="removeImageBtn" title="이미지 제거">✕</button>
+      </div>
+      <div class="attach-chip audio-chip hidden" id="audioChip">
+        <span class="audio-wave-icon">🎤</span>
+        <span id="audioDurationLabel">음성 0:00</span>
+        <button class="remove-attach" id="removeAudioBtn" title="음성 제거">✕</button>
+      </div>
+    </div>
+
+    <!-- Input Bar -->
+    <footer class="chat-footer">
+      <input type="file" id="imageInput" accept="image/*" hidden />
+      <button class="tool-btn" id="attachBtn" title="이미지 첨부" aria-label="이미지 첨부">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      </button>
+
+      <div class="input-wrap">
+        <textarea id="textInput" rows="1" placeholder="메시지 입력 (사진 붙여넣기 가능)"></textarea>
+        <div class="recording-banner hidden" id="recordingBanner">
+          <span class="rec-dot"></span>
+          <span>녹음 중 <strong id="recTimer">0:00</strong></span>
+        </div>
+      </div>
+
+      <button class="tool-btn mic-btn" id="micBtn" title="마이크 음성 입력" aria-label="마이크 음성 입력">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2" width="6" height="11" rx="3" />
+          <path d="M5 10a7 7 0 0 0 14 0" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+          <line x1="9" y1="21" x2="15" y2="21" />
+        </svg>
+      </button>
+
+      <button class="send-btn" id="sendBtn" title="전송" aria-label="전송">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor">
+          <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+        </svg>
+      </button>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
