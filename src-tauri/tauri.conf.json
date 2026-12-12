@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "mini-Kanana",
+  "productName": "KananaGom",
   "version": "1.0.0",
-  "identifier": "com.minikanana.chatbot",
+  "identifier": "com.kananagom.chatbot",
   "build": {
     "frontendDist": "../frontend"
   },
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "미니카나나 (mini-Kanana)",
+        "title": "카나나곰 (KananaGom)",
         "width": 430,
         "height": 720,
         "minWidth": 360,
@@ -25,7 +25,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg", "nsis"],
+    "targets": ["app", "nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,22 +41,7 @@
     ],
     "macOS": {
       "entitlements": "Entitlements.plist",
-      "infoPlist": "Info.plist",
-      "dmg": {
-        "background": "installer/dmg-background.png",
-        "windowSize": {
-          "width": 660,
-          "height": 400
-        },
-        "appPosition": {
-          "x": 180,
-          "y": 215
-        },
-        "applicationFolderPosition": {
-          "x": 480,
-          "y": 215
-        }
-      }
+      "infoPlist": "Info.plist"
     },
     "windows": {
       "nsis": {

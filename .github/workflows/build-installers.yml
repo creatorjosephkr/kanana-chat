@@ -51,21 +51,35 @@ jobs:
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
-      - name: Build Tauri installer (${{ matrix.label }})
+      - name: Build Tauri bundle (${{ matrix.label }})
         run: cargo tauri build --target ${{ matrix.target }}
 
-      - name: Stage release files with final naming
+      - name: Build custom macOS DMG with dmgbuild
+        if: matrix.ext == 'dmg'
         shell: bash
         run: |
-          VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])' 2>/dev/null || python -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
-          OUT_NAME="mini-Kanana-${VERSION}-${{ matrix.asset_suffix }}"
+          python3 -m pip install --quiet dmgbuild
+          VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          APP_PATH=$(ls -d src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -n 1)
+          OUT_NAME="KananaGom-${VERSION}-${{ matrix.asset_suffix }}"
           mkdir -p dist-release
-          FOUND=""
-          if [ "${{ matrix.ext }}" = "dmg" ]; then
-            FOUND=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg | head -n 1)
-          else
-            FOUND=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe | head -n 1)
-          fi
+          dmgbuild \
+            -s src-tauri/installer/dmgbuild_settings.py \
+            -D app_path="${APP_PATH}" \
+            -D background="src-tauri/installer/dmg-background.png" \
+            -D icon="src-tauri/icons/icon.icns" \
+            "카나나곰 (KananaGom)" \
+            "dist-release/${OUT_NAME}"
+          ls -lh dist-release/
+
+      - name: Stage Windows installer
+        if: matrix.ext == 'exe'
+        shell: bash
+        run: |
+          VERSION=$(python -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          OUT_NAME="KananaGom-${VERSION}-${{ matrix.asset_suffix }}"
+          mkdir -p dist-release
+          FOUND=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe | head -n 1)
           cp "$FOUND" "dist-release/${OUT_NAME}"
           ls -lh dist-release/
 
@@ -92,16 +106,16 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "미니카나나 (mini-Kanana) ${{ github.ref_name }}"
+          name: "카나나곰 (KananaGom) ${{ github.ref_name }}"
           generate_release_notes: true
           body: |
-            🐻 **미니카나나 (mini-Kanana) ${{ github.ref_name }}**
+            🐻 **카나나곰 (KananaGom) ${{ github.ref_name }}**
 
             카카오 `kakaocorp/kanana-2-o-1.3b` 기반 텍스트·이미지·음성 옴니모달 미니 챗봇입니다.
             설치 파일 하나만 실행하면 최초 실행 시 필요한 Python 환경과 AI 모델을 자동으로 설치합니다.
 
             ### 플랫폼별 설치 파일
-            - **macOS (Apple Silicon / M1~M4)**: `mini-Kanana-1.0.0-macOS-ARM.dmg`
-            - **macOS (Intel)**: `mini-Kanana-1.0.0-macOS-intel.dmg`
-            - **Windows (64-bit)**: `mini-Kanana-1.0.0-Windows.exe`
+            - **macOS (Apple Silicon / M1~M4)**: `KananaGom-1.0.0-macOS-ARM.dmg`
+            - **macOS (Intel)**: `KananaGom-1.0.0-macOS-intel.dmg`
+            - **Windows (64-bit)**: `KananaGom-1.0.0-Windows.exe`
           files: release-assets/*

@@ -183,7 +183,7 @@
 
   function syncSettingsToUI() {
     headerBotName.textContent = settings.bot_name || "나나곰";
-    document.title = `${settings.bot_name || "나나곰"} — 미니카나나 (mini-Kanana)`;
+    document.title = `${settings.bot_name || "나나곰"} — 카나나곰 (KananaGom)`;
     const call = getCallName();
     headerSubtitle.textContent = call
       ? `${call}과 대화 중 · 텍스트·이미지·음성`
