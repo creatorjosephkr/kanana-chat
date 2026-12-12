@@ -67,6 +67,7 @@ jobs:
             mkdir -p "${APP_PATH}/Contents/Resources/${lang}.lproj"
             printf '"CFBundleDisplayName" = "카나나곰";\n"CFBundleName" = "카나나곰";\n' > "${APP_PATH}/Contents/Resources/${lang}.lproj/InfoPlist.strings"
           done
+          codesign --force --deep --sign - "${APP_PATH}"
           touch "${APP_PATH}"
           OUT_NAME="KananaGom-${VERSION}-${{ matrix.asset_suffix }}"
           mkdir -p dist-release
@@ -125,4 +126,6 @@ jobs:
             - **macOS (Apple Silicon / M1~M4)**: `KananaGom-1.0.0-macOS-ARM.dmg`
             - **macOS (Intel)**: `KananaGom-1.0.0-macOS-intel.dmg`
             - **Windows (64-bit)**: `KananaGom-1.0.0-Windows.exe`
+
+            > **macOS 최초 실행 안내**: Apple 공증 인증서가 없는 오픈소스 빌드이므로 "손상되었기 때문에 열 수 없습니다" 경고가 뜨면 응용 프로그램 폴더에 복사 후 터미널에서 `xattr -cr /Applications/KananaGom.app`을 1회 실행해 주세요.
           files: release-assets/*
