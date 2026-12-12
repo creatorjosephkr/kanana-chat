@@ -52,6 +52,9 @@
   const recTimer = document.getElementById("recTimer");
 
   const resetBtn = document.getElementById("resetBtn");
+  const copyChatBtn = document.getElementById("copyChatBtn");
+  const downloadChatBtn = document.getElementById("downloadChatBtn");
+  const toastEl = document.getElementById("toast");
   const sponsorBtn = document.getElementById("sponsorBtn");
   const sponsorModal = document.getElementById("sponsorModal");
   const closeSponsorBtn = document.getElementById("closeSponsorBtn");
@@ -89,6 +92,8 @@
   let selectedStyle = "friendly";
   let isReady = false;
   let isBusy = false;
+  let conversationLog = [];
+  let toastTimer = null;
   let pendingImageFile = null;
   let pendingImageUrl = null;
   let pendingAudioBlob = null;
@@ -171,7 +176,167 @@
     updateProfilePreview();
   }
 
+  const STYLE_LABELS = {
+    friendly: "다정하게(반말)",
+    polite: "공손하게(존댓말)",
+    concise: "핵심만 간결히",
+    teacher: "친절한 선생님",
+    playful: "유쾌·귀엽게",
+  };
+
+  function showToast(message) {
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.add("hidden");
+    }, 2400);
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {}
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  const COPY_ICON_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+  const CHECK_ICON_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+  function createMessageCopyButton(rawText) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "msg-copy-btn";
+    btn.title = "메시지 복사";
+    btn.setAttribute("aria-label", "메시지 복사");
+    btn.innerHTML = COPY_ICON_SVG;
+    btn.addEventListener("click", async () => {
+      const ok = await copyTextToClipboard(rawText);
+      if (ok) {
+        btn.classList.add("copied");
+        btn.innerHTML = CHECK_ICON_SVG;
+        showToast("메시지를 복사했어요");
+        setTimeout(() => {
+          btn.classList.remove("copied");
+          btn.innerHTML = COPY_ICON_SVG;
+        }, 1500);
+      } else {
+        showToast("복사에 실패했어요");
+      }
+    });
+    return btn;
+  }
+
+  function buildConversationMarkdown() {
+    if (!conversationLog.length) return "";
+    const botName = settings.bot_name || "카나나곰";
+    const userName = getCallName() || "나";
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const savedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const styleLabel = STYLE_LABELS[settings.chat_style] || STYLE_LABELS.friendly;
+
+    const lines = [
+      `# ${botName} 대화 기록`,
+      "",
+      `- 저장 시각: ${savedAt}`,
+      `- 대화 스타일: ${styleLabel}`,
+    ];
+    if (settings.custom_instructions) {
+      lines.push(`- 맞춤 지침: ${settings.custom_instructions.replace(/\r?\n/g, " ")}`);
+    }
+    lines.push("", "---", "");
+
+    for (const item of conversationLog) {
+      const speaker = item.role === "user" ? userName : botName;
+      const ts = item.timestamp ? ` (${item.timestamp})` : "";
+      lines.push(`### ${speaker}${ts}`, "");
+
+      const tags = [];
+      if (item.hasImage) tags.push("[이미지 첨부]");
+      if (item.audioSec > 0) tags.push(`[음성 메시지 ${formatDuration(item.audioSec)}]`);
+      if (tags.length) {
+        lines.push(`> ${tags.join(" ")}`, "");
+      }
+      if (item.text) {
+        lines.push(item.text, "");
+      }
+    }
+    return lines.join("\n").trimEnd() + "\n";
+  }
+
+  function makeExportFilename() {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    return `KananaGom-${stamp}.md`;
+  }
+
+  async function copyConversation() {
+    const md = buildConversationMarkdown();
+    if (!md) {
+      showToast("복사할 대화 내용이 아직 없어요");
+      return;
+    }
+    const ok = await copyTextToClipboard(md);
+    showToast(ok ? "전체 대화 내용을 복사했어요" : "복사에 실패했어요");
+  }
+
+  async function downloadConversationMarkdown() {
+    const md = buildConversationMarkdown();
+    if (!md) {
+      showToast("다운로드할 대화 내용이 아직 없어요");
+      return;
+    }
+    const filename = makeExportFilename();
+
+    if (window.__TAURI__) {
+      try {
+        const res = await fetch(`${API_BASE}/api/export-markdown`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename, content: md }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          showToast(`다운로드 폴더에 저장됨: ${data.filename || filename}`);
+          return;
+        }
+      } catch {}
+    }
+
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`마크다운 저장됨: ${filename}`);
+  }
+
   function addWelcomeMessage() {
+    conversationLog = [];
     chatBody.querySelectorAll(".date-pill, .msg-row").forEach((el) => el.remove());
 
     const pill = document.createElement("div");
@@ -222,12 +387,19 @@
       bubble.appendChild(p);
     }
 
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    if (text) {
+      meta.appendChild(createMessageCopyButton(text));
+    }
+
     const time = document.createElement("span");
     time.className = "msg-time";
     time.textContent = timeText || formatTime();
+    meta.appendChild(time);
 
     line.appendChild(bubble);
-    line.appendChild(time);
+    line.appendChild(meta);
     col.appendChild(line);
     row.appendChild(col);
     chatBody.appendChild(row);
@@ -326,12 +498,19 @@
       bubble.innerHTML = renderMarkdownWithMath(text);
     }
 
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    if (!isTyping && text) {
+      meta.appendChild(createMessageCopyButton(text));
+    }
+
     const time = document.createElement("span");
     time.className = "msg-time";
     time.textContent = isTyping ? "" : timeText || formatTime();
+    meta.appendChild(time);
 
     line.appendChild(bubble);
-    line.appendChild(time);
+    line.appendChild(meta);
     col.appendChild(sender);
     col.appendChild(line);
     row.appendChild(avatar);
@@ -496,7 +675,15 @@
     const audBlob = pendingAudioBlob;
     const audSec = pendingAudioSeconds;
 
-    appendUserMessage({ text, imageUrl: imgUrlForBubble, audioSec: audSec });
+    const userTime = formatTime();
+    appendUserMessage({ text, imageUrl: imgUrlForBubble, audioSec: audSec, timeText: userTime });
+    conversationLog.push({
+      role: "user",
+      text,
+      hasImage: Boolean(imgFile),
+      audioSec: audSec,
+      timestamp: userTime,
+    });
 
     textInput.value = "";
     textInput.style.height = "auto";
@@ -512,7 +699,7 @@
       const form = new FormData();
       form.append("session_id", SESSION_ID);
       form.append("text", text);
-      form.append("timestamp", formatTime());
+      form.append("timestamp", userTime);
       if (imgFile) form.append("image", imgFile, imgFile.name || "image.png");
       if (audBlob) form.append("audio", audBlob, "voice.wav");
 
@@ -524,12 +711,23 @@
       typingRow.remove();
 
       if (!res.ok) {
+        conversationLog.pop();
         appendBotMessage(`앗, 문제가 생겼어: ${data.detail || res.statusText}`);
       } else {
-        appendBotMessage(data.reply || "(응답이 비어 있어요)");
+        const replyText = data.reply || "(응답이 비어 있어요)";
+        const botTime = formatTime();
+        appendBotMessage(replyText, false, botTime);
+        conversationLog.push({
+          role: "assistant",
+          text: replyText,
+          hasImage: false,
+          audioSec: 0,
+          timestamp: botTime,
+        });
       }
     } catch (err) {
       typingRow.remove();
+      conversationLog.pop();
       appendBotMessage(`서버 연결에 실패했어: ${err.message}`);
     } finally {
       isBusy = false;
@@ -593,6 +791,10 @@
     await fetch(`${API_BASE}/api/reset`, { method: "POST", body: form }).catch(() => {});
     addWelcomeMessage();
   });
+
+  // Copy & Download Conversation
+  copyChatBtn.addEventListener("click", copyConversation);
+  downloadChatBtn.addEventListener("click", downloadConversationMarkdown);
 
   // Sponsor Modal
   sponsorBtn.addEventListener("click", () => sponsorModal.classList.remove("hidden"));
@@ -755,6 +957,7 @@
         const data = await res.json();
         const msgs = data.messages || [];
         if (msgs.length > 0) {
+          conversationLog = [];
           chatBody.querySelectorAll(".date-pill, .msg-row").forEach((el) => el.remove());
           const pill = document.createElement("div");
           pill.className = "date-pill";
@@ -768,8 +971,22 @@
                 audioSec: m.audio_sec || 0,
                 timeText: m.timestamp,
               });
+              conversationLog.push({
+                role: "user",
+                text: m.text || "",
+                hasImage: Boolean(m.image_data_url),
+                audioSec: m.audio_sec || 0,
+                timestamp: m.timestamp || "",
+              });
             } else {
               appendBotMessage(m.text, false, m.timestamp);
+              conversationLog.push({
+                role: "assistant",
+                text: m.text || "",
+                hasImage: false,
+                audioSec: 0,
+                timestamp: m.timestamp || "",
+              });
             }
           }
           return;

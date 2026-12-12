@@ -533,6 +533,45 @@ async def reset_session(session_id: str = Form("default")) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
+class MarkdownExportRequest(BaseModel):
+    filename: str = ""
+    content: str = ""
+
+
+@app.post("/api/export-markdown")
+async def export_markdown(payload: MarkdownExportRequest) -> JSONResponse:
+    content = payload.content
+    if not content.strip():
+        raise HTTPException(status_code=400, detail="저장할 대화 내용이 없습니다.")
+
+    raw_name = (payload.filename or "").strip()
+    # Sanitize filename to prevent path traversal
+    safe_name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", Path(raw_name).name).strip(" .")
+    if not safe_name:
+        safe_name = f"KananaGom-{time.strftime('%Y%m%d-%H%M%S')}.md"
+    if not safe_name.lower().endswith(".md"):
+        safe_name += ".md"
+
+    downloads_dir = Path.home() / "Downloads"
+    try:
+        downloads_dir.mkdir(parents=True, exist_ok=True)
+        target_dir = downloads_dir
+    except Exception:
+        target_dir = DATA_DIR / "exports"
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+    stem = Path(safe_name).stem
+    suffix = Path(safe_name).suffix
+    out_path = target_dir / safe_name
+    counter = 1
+    while out_path.exists():
+        out_path = target_dir / f"{stem}_{counter}{suffix}"
+        counter += 1
+
+    out_path.write_text(content, encoding="utf-8")
+    return JSONResponse({"ok": True, "filename": out_path.name, "path": str(out_path)})
+
+
 @app.post("/api/chat")
 async def chat(
     session_id: str = Form("default"),
