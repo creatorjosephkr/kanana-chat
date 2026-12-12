@@ -936,6 +936,43 @@ html, body {
   color: #4A688A;
 }
 
+.bear-3d-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30%;
+}
+
+.bear-3d-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 26%;
+  display: block;
+}
+
+.bear-3d-wrap.mood-listening .bear-3d-img {
+  box-shadow: 0 0 0 2.5px var(--danger);
+  animation: pulse 0.9s infinite;
+}
+
+.bear-3d-wrap.mood-thinking .bear-3d-img {
+  animation: float 1.2s ease-in-out infinite;
+}
+
+.bear-mood-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  font-size: 11px;
+  line-height: 1;
+  background: #FFFFFF;
+  border-radius: 999px;
+  padding: 2px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+}
+
 .hidden {
   display: none !important;
 }

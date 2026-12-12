@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -45,62 +46,209 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn find_or_install_uv(app: &AppHandle, bin_dir: &Path) -> Result<PathBuf, String> {
+fn find_existing_uv(bin_dir: &Path) -> Option<PathBuf> {
     let uv_name = if cfg!(windows) { "uv.exe" } else { "uv" };
-    let local_uv = bin_dir.join(uv_name);
-    if local_uv.exists() {
-        return Ok(local_uv);
+    let mut candidates: Vec<PathBuf> = vec![bin_dir.join(uv_name)];
+
+    if !cfg!(windows) {
+        candidates.push(PathBuf::from("/opt/homebrew/bin/uv"));
+        candidates.push(PathBuf::from("/usr/local/bin/uv"));
+        if let Ok(home) = std::env::var("HOME") {
+            let h = PathBuf::from(home);
+            candidates.push(h.join(".local/bin/uv"));
+            candidates.push(h.join(".cargo/bin/uv"));
+        }
+    } else if let Ok(profile) = std::env::var("USERPROFILE") {
+        let p = PathBuf::from(profile);
+        candidates.push(p.join(".local\\bin\\uv.exe"));
+        candidates.push(p.join(".cargo\\bin\\uv.exe"));
     }
 
-    // Check if uv is already on PATH
-    if let Ok(output) = Command::new(uv_name).arg("--version").output() {
-        if output.status.success() {
-            return Ok(PathBuf::from(uv_name));
+    for path in candidates {
+        if path.exists() {
+            return Some(path);
         }
     }
 
-    // Auto-install uv into app_data_dir/bin without requiring user action
+    if let Ok(output) = Command::new(uv_name).arg("--version").output() {
+        if output.status.success() {
+            return Some(PathBuf::from(uv_name));
+        }
+    }
+    None
+}
+
+fn download_uv_binary(app: &AppHandle, bin_dir: &Path) -> Result<PathBuf, String> {
     emit_progress(
         app,
         "실행 도구를 준비하고 있어요",
-        "초경량 패키지 매니저(uv)를 자동 설치 중...",
+        "초경량 패키지 매니저(uv)를 다운로드 중...",
         Some(15),
     );
-    fs::create_dir_all(bin_dir).map_err(|e| e.to_string())?;
+    fs::create_dir_all(bin_dir).map_err(|e| format!("bin 폴더 생성 실패: {}", e))?;
 
-    let status = if cfg!(windows) {
-        Command::new("powershell")
+    let (url, archive_name, inner_subpath) = if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") {
+            (
+                "https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-apple-darwin.tar.gz",
+                "uv.tar.gz",
+                "uv-aarch64-apple-darwin/uv",
+            )
+        } else {
+            (
+                "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-apple-darwin.tar.gz",
+                "uv.tar.gz",
+                "uv-x86_64-apple-darwin/uv",
+            )
+        }
+    } else if cfg!(target_os = "windows") {
+        (
+            "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip",
+            "uv.zip",
+            "uv.exe",
+        )
+    } else {
+        (
+            "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-unknown-linux-gnu.tar.gz",
+            "uv.tar.gz",
+            "uv-x86_64-unknown-linux-gnu/uv",
+        )
+    };
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(120))
+        .user_agent("KananaGom/1.0.0")
+        .build()
+        .map_err(|e| format!("HTTP 클라이언트 오류: {}", e))?;
+
+    let bytes = client
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.bytes())
+        .map_err(|e| format!("uv 다운로드 실패: {}", e))?;
+
+    let archive_path = bin_dir.join(archive_name);
+    let mut f = fs::File::create(&archive_path).map_err(|e| format!("임시 파일 생성 실패: {}", e))?;
+    f.write_all(&bytes).map_err(|e| format!("임시 파일 쓰기 실패: {}", e))?;
+    drop(f);
+
+    let uv_name = if cfg!(windows) { "uv.exe" } else { "uv" };
+    let target_uv = bin_dir.join(uv_name);
+
+    if cfg!(windows) {
+        let out = Command::new("powershell")
             .args([
                 "-NoProfile",
                 "-ExecutionPolicy",
                 "Bypass",
                 "-Command",
                 &format!(
-                    "$env:UV_INSTALL_DIR='{}'; irm https://astral.sh/uv/install.ps1 | iex",
+                    "Expand-Archive -Path '{}' -DestinationPath '{}' -Force",
+                    archive_path.display(),
                     bin_dir.display()
                 ),
             ])
-            .status()
+            .output()
+            .map_err(|e| format!("압축 해제 실행 실패: {}", e))?;
+        if !out.status.success() {
+            return Err(format!(
+                "uv 압축 해제 실패: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
     } else {
-        Command::new("sh")
+        let out = Command::new("/usr/bin/tar")
             .args([
-                "-c",
-                &format!(
-                    "UV_INSTALL_DIR='{}' curl -LsSf https://astral.sh/uv/install.sh | sh",
-                    bin_dir.display()
-                ),
+                "-xzf",
+                archive_path.to_str().unwrap_or("uv.tar.gz"),
+                "-C",
+                bin_dir.to_str().unwrap_or("."),
             ])
-            .status()
-    };
+            .output()
+            .map_err(|e| format!("tar 실행 실패: {}", e))?;
+        if !out.status.success() {
+            return Err(format!(
+                "uv 압축 해제 실패: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        let extracted = bin_dir.join(inner_subpath);
+        if extracted.exists() {
+            let _ = fs::copy(&extracted, &target_uv);
+            let _ = fs::remove_dir_all(extracted.parent().unwrap_or(bin_dir));
+        }
+    }
 
-    match status {
-        Ok(s) if s.success() && local_uv.exists() => Ok(local_uv),
-        Ok(s) => Err(format!("uv 자동 설치 실패 (code: {:?})", s.code())),
-        Err(e) => Err(format!("uv 자동 설치 실행 오류: {}", e)),
+    let _ = fs::remove_file(&archive_path);
+
+    if target_uv.exists() {
+        Ok(target_uv)
+    } else {
+        Err("uv 바이너리를 찾지 못했습니다.".to_string())
     }
 }
 
+fn find_or_install_uv(app: &AppHandle, bin_dir: &Path) -> Result<PathBuf, String> {
+    if let Some(existing) = find_existing_uv(bin_dir) {
+        return Ok(existing);
+    }
+    download_uv_binary(app, bin_dir)
+}
+
+fn copy_bundled_resources(app: &AppHandle, backend_dir: &Path, frontend_dir: &Path) -> Result<(), String> {
+    if let Ok(res_dir) = app.path().resource_dir() {
+        let backend_candidates = [
+            res_dir.join("_up_").join("backend"),
+            res_dir.join("backend"),
+            res_dir.clone(),
+        ];
+        for cand in &backend_candidates {
+            if cand.join("server.py").exists() && cand.join("pyproject.toml").exists() {
+                fs::copy(cand.join("server.py"), backend_dir.join("server.py"))
+                    .map_err(|e| format!("server.py 복사 실패: {}", e))?;
+                fs::copy(cand.join("pyproject.toml"), backend_dir.join("pyproject.toml"))
+                    .map_err(|e| format!("pyproject.toml 복사 실패: {}", e))?;
+                break;
+            }
+        }
+
+        let frontend_candidates = [
+            res_dir.join("_up_").join("frontend"),
+            res_dir.join("frontend"),
+        ];
+        for cand in &frontend_candidates {
+            if cand.join("index.html").exists() {
+                copy_dir_all(cand, frontend_dir)
+                    .map_err(|e| format!("frontend 복사 실패: {}", e))?;
+                break;
+            }
+        }
+    }
+
+    // Fallback for local cargo dev mode
+    if !backend_dir.join("server.py").exists() {
+        let dev_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        if dev_root.join("backend/server.py").exists() {
+            let _ = fs::copy(dev_root.join("backend/server.py"), backend_dir.join("server.py"));
+            let _ = fs::copy(
+                dev_root.join("backend/pyproject.toml"),
+                backend_dir.join("pyproject.toml"),
+            );
+            let _ = copy_dir_all(&dev_root.join("frontend"), frontend_dir);
+        }
+    }
+
+    if !backend_dir.join("server.py").exists() || !backend_dir.join("pyproject.toml").exists() {
+        return Err("앱 번들 내부 백엔드 리소스를 찾지 못했습니다.".to_string());
+    }
+    Ok(())
+}
+
 fn bootstrap_and_spawn(app: AppHandle) {
+    // Give the WebView a moment to register setup-progress event listeners
+    thread::sleep(Duration::from_millis(400));
+
     let data_dir = match app.path().app_data_dir() {
         Ok(d) => d,
         Err(e) => {
@@ -113,42 +261,18 @@ fn bootstrap_and_spawn(app: AppHandle) {
     let frontend_dir = data_dir.join("frontend");
     let bin_dir = data_dir.join("bin");
     let hf_home = data_dir.join("huggingface");
+    let uv_cache = data_dir.join("uv-cache");
 
     if let Err(e) = fs::create_dir_all(&backend_dir) {
         emit_progress(&app, "폴더 생성 실패", &e.to_string(), Some(100));
         return;
     }
     let _ = fs::create_dir_all(&hf_home);
+    let _ = fs::create_dir_all(&uv_cache);
 
-    // Copy bundled resources (server.py, pyproject.toml, frontend) into app_data_dir
-    if let Ok(res_dir) = app.path().resource_dir() {
-        for fname in ["server.py", "pyproject.toml"] {
-            let src_direct = res_dir.join(fname);
-            let src_nested = res_dir.join("backend").join(fname);
-            let src = if src_direct.exists() {
-                src_direct
-            } else {
-                src_nested
-            };
-            if src.exists() {
-                let _ = fs::copy(&src, backend_dir.join(fname));
-            }
-        }
-        let fe_src = res_dir.join("frontend");
-        if fe_src.exists() {
-            let _ = copy_dir_all(&fe_src, &frontend_dir);
-        }
-    }
-
-    // Fallback for local dev mode
-    if !backend_dir.join("server.py").exists() {
-        let dev_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-        let _ = fs::copy(dev_root.join("backend/server.py"), backend_dir.join("server.py"));
-        let _ = fs::copy(
-            dev_root.join("backend/pyproject.toml"),
-            backend_dir.join("pyproject.toml"),
-        );
-        let _ = copy_dir_all(&dev_root.join("frontend"), &frontend_dir);
+    if let Err(e) = copy_bundled_resources(&app, &backend_dir, &frontend_dir) {
+        emit_progress(&app, "리소스 준비 실패", &e, Some(100));
+        return;
     }
 
     let uv_bin = match find_or_install_uv(&app, &bin_dir) {
@@ -168,19 +292,22 @@ fn bootstrap_and_spawn(app: AppHandle) {
             Some(45),
         );
 
-        let sync_status = Command::new(&uv_bin)
-            .args(["sync", "--python", "3.12"])
+        let sync_out = Command::new(&uv_bin)
+            .args(["sync", "--python", "3.12", "--no-dev"])
             .current_dir(&backend_dir)
             .env("UV_LINK_MODE", "copy")
-            .status();
+            .env("UV_CACHE_DIR", &uv_cache)
+            .output();
 
-        match sync_status {
-            Ok(s) if s.success() => {}
-            Ok(s) => {
+        match sync_out {
+            Ok(out) if out.status.success() => {}
+            Ok(out) => {
+                let err_txt = String::from_utf8_lossy(&out.stderr);
+                let tail: String = err_txt.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
                 emit_progress(
                     &app,
                     "의존성 설치 실패",
-                    &format!("uv sync 실패 (exit {:?})", s.code()),
+                    &format!("uv sync 오류: {}", tail),
                     Some(100),
                 );
                 return;
@@ -194,7 +321,7 @@ fn bootstrap_and_spawn(app: AppHandle) {
 
     emit_progress(
         &app,
-        "나나곰 엔진을 깨우고 있어요",
+        "카나나곰 엔진을 깨우고 있어요",
         "카나나-2-o 모델을 불러오는 중...",
         Some(80),
     );
@@ -207,8 +334,9 @@ fn bootstrap_and_spawn(app: AppHandle) {
         .env("KANANA_DATA_DIR", &data_dir)
         .env("KANANA_FRONTEND_DIR", &frontend_dir)
         .env("HF_HOME", &hf_home)
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
+        .env("UV_CACHE_DIR", &uv_cache)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn();
 
     match child {
@@ -225,7 +353,6 @@ fn bootstrap_and_spawn(app: AppHandle) {
         }
     }
 
-    // Wait for HTTP server to accept connections, then redirect WebView to localhost
     let health_url = format!("http://127.0.0.1:{}/api/health", SERVER_PORT);
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(2))
@@ -262,7 +389,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("failed to build KananaBear app");
+        .expect("failed to build KananaGom app");
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {

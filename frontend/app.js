@@ -2,61 +2,19 @@
   const API_BASE = window.KANANA_API_BASE || "";
   const SESSION_ID = "local-" + Math.random().toString(36).slice(2, 10);
 
-  // Cute original Bear SVG generator (states: idle | listening | thinking)
+  // 3D Bear Character renderer (states: idle | listening | thinking)
   function bearSVG(mood = "idle", size = 34) {
-    const headphones =
+    const badge =
       mood === "listening"
-        ? `
-        <path d="M12 31 C12 13, 52 13, 52 31" fill="none" stroke="#FEE500" stroke-width="4" stroke-linecap="round"/>
-        <rect x="8" y="27" width="7" height="12" rx="3.5" fill="#3C1E1E"/>
-        <rect x="49" y="27" width="7" height="12" rx="3.5" fill="#3C1E1E"/>
-      `
-        : "";
-
-    const eyes =
-      mood === "thinking"
-        ? `
-        <circle cx="24.5" cy="31" r="2.3" fill="#3C1E1E"/>
-        <circle cx="39.5" cy="31" r="2.3" fill="#3C1E1E"/>
-        <path d="M21 26.5 L27 28" stroke="#3C1E1E" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M43 26.5 L37 28" stroke="#3C1E1E" stroke-width="1.6" stroke-linecap="round"/>
-      `
-        : `
-        <circle cx="24" cy="32" r="2.5" fill="#3C1E1E"/>
-        <circle cx="40" cy="32" r="2.5" fill="#3C1E1E"/>
-        <circle cx="23.2" cy="31.1" r="0.8" fill="#FFFFFF"/>
-        <circle cx="39.2" cy="31.1" r="0.8" fill="#FFFFFF"/>
-      `;
-
-    const mouth =
-      mood === "listening"
-        ? `<ellipse cx="32" cy="40.5" rx="2.6" ry="2.2" fill="#3C1E1E"/>`
+        ? `<span class="bear-mood-badge">🎧</span>`
         : mood === "thinking"
-        ? `<path d="M29.5 40.5 Q32 39 34.5 40.5" fill="none" stroke="#3C1E1E" stroke-width="1.8" stroke-linecap="round"/>`
-        : `<path d="M28.5 39.2 Q32 42.6 35.5 39.2" fill="none" stroke="#3C1E1E" stroke-width="1.8" stroke-linecap="round"/>`;
-
+        ? `<span class="bear-mood-badge">💭</span>`
+        : "";
     return `
-      <svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
-        <!-- Ears -->
-        <circle cx="17" cy="18" r="9" fill="#C98A4B"/>
-        <circle cx="17" cy="18" r="4.8" fill="#F6D6A8"/>
-        <circle cx="47" cy="18" r="9" fill="#C98A4B"/>
-        <circle cx="47" cy="18" r="4.8" fill="#F6D6A8"/>
-        <!-- Head -->
-        <ellipse cx="32" cy="35" rx="21" ry="19.5" fill="#D59858"/>
-        <!-- Cheeks -->
-        <ellipse cx="18.5" cy="37.5" rx="3.8" ry="2.4" fill="#FF9AA2" opacity="0.65"/>
-        <ellipse cx="45.5" cy="37.5" rx="3.8" ry="2.4" fill="#FF9AA2" opacity="0.65"/>
-        <!-- Snout -->
-        <ellipse cx="32" cy="39" rx="8.5" ry="6.6" fill="#FFF3D6"/>
-        <ellipse cx="32" cy="35.8" rx="3.1" ry="2.2" fill="#3C1E1E"/>
-        ${eyes}
-        ${mouth}
-        <!-- Cute Kakao Yellow Scarf -->
-        <path d="M18 51 Q32 57 46 51 L43 58 Q32 62 21 58 Z" fill="#FEE500"/>
-        <circle cx="32" cy="55" r="2.6" fill="#3C1E1E"/>
-        ${headphones}
-      </svg>
+      <div class="bear-3d-wrap mood-${mood}" style="width:${size}px;height:${size}px;">
+        <img src="bear-3d.png" alt="카나나곰" class="bear-3d-img" />
+        ${badge}
+      </div>
     `;
   }
 
@@ -616,8 +574,10 @@
   });
 
   // Tauri Bootstrap Event Listener (when running inside Tauri Desktop App)
+  let tauriBootstrapActive = false;
   if (window.__TAURI__?.event?.listen) {
     window.__TAURI__.event.listen("setup-progress", (event) => {
+      tauriBootstrapActive = true;
       const { title, message, percent } = event.payload || {};
       if (title) setupTitle.textContent = title;
       if (message) setupMessage.textContent = message;
@@ -731,7 +691,9 @@
         devicePill.textContent = data.device.toUpperCase();
       }
     } catch {
-      setupMessage.textContent = "로컬 AI 엔진을 시작하고 있어요...";
+      if (!tauriBootstrapActive) {
+        setupMessage.textContent = "로컬 AI 엔진을 시작하고 있어요...";
+      }
     }
     setTimeout(pollHealth, 1200);
   }
