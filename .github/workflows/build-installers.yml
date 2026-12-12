@@ -66,6 +66,7 @@ jobs:
           for lang in ko en; do
             mkdir -p "${APP_PATH}/Contents/Resources/${lang}.lproj"
             printf '"CFBundleDisplayName" = "카나나곰";\n"CFBundleName" = "카나나곰";\n' > "${APP_PATH}/Contents/Resources/${lang}.lproj/InfoPlist.strings"
+            plutil -convert binary1 "${APP_PATH}/Contents/Resources/${lang}.lproj/InfoPlist.strings"
           done
           codesign --force --deep --sign - "${APP_PATH}"
           touch "${APP_PATH}"

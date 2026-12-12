@@ -148,7 +148,7 @@ def check_github_update(force: bool = False) -> dict[str, Any]:
 
 
 class UserSettings(BaseModel):
-    bot_name: str = "나나곰"
+    bot_name: str = "카나나곰"
     user_name: str = ""
     honorific: str = "님"
     onboarded: bool = False
@@ -173,7 +173,7 @@ def save_settings(settings: UserSettings) -> None:
 
 
 def build_system_prompt(settings: UserSettings) -> str:
-    bot = (settings.bot_name or "나나곰").strip()
+    bot = (settings.bot_name or "카나나곰").strip()
     user = (settings.user_name or "").strip()
     honorific = (settings.honorific or "").strip()
     if user:
@@ -400,7 +400,7 @@ async def get_settings() -> UserSettings:
 @app.post("/api/settings")
 async def update_settings(payload: UserSettings) -> UserSettings:
     cleaned = UserSettings(
-        bot_name=(payload.bot_name or "나나곰").strip()[:20] or "나나곰",
+        bot_name=(payload.bot_name or "카나나곰").strip()[:20] or "카나나곰",
         user_name=(payload.user_name or "").strip()[:20],
         honorific=(payload.honorific or "").strip()[:10],
         onboarded=True,

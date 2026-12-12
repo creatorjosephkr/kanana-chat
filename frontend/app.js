@@ -77,7 +77,7 @@
 
   // App State
   let settings = {
-    bot_name: "나나곰",
+    bot_name: "카나나곰",
     user_name: "",
     honorific: "님",
     onboarded: false,
@@ -129,7 +129,7 @@
   }
 
   function updateProfilePreview() {
-    const bot = (botNameInput.value || "나나곰").trim() || "나나곰";
+    const bot = (botNameInput.value || "카나나곰").trim() || "카나나곰";
     const u = (userNameInput.value || "").trim();
     const h = (honorificInput.value || "").trim();
     if (u) {
@@ -140,14 +140,14 @@
   }
 
   function syncSettingsToUI() {
-    headerBotName.textContent = settings.bot_name || "나나곰";
-    document.title = `${settings.bot_name || "나나곰"} — 카나나곰 (KananaGom)`;
+    headerBotName.textContent = settings.bot_name || "카나나곰";
+    document.title = `${settings.bot_name || "카나나곰"} — 카나나곰 (KananaGom)`;
     const call = getCallName();
     headerSubtitle.textContent = call
       ? `${call}과 대화 중 · 텍스트·이미지·음성`
       : "텍스트 · 이미지 · 음성 챗봇";
 
-    botNameInput.value = settings.bot_name || "나나곰";
+    botNameInput.value = settings.bot_name || "카나나곰";
     userNameInput.value = settings.user_name || "";
     honorificInput.value = settings.honorific ?? "님";
 
@@ -233,7 +233,7 @@
 
     const sender = document.createElement("div");
     sender.className = "msg-sender";
-    sender.textContent = settings.bot_name || "나나곰";
+    sender.textContent = settings.bot_name || "카나나곰";
 
     const line = document.createElement("div");
     line.className = "bubble-line";
@@ -551,7 +551,7 @@
   profileForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
-      bot_name: botNameInput.value.trim() || "나나곰",
+      bot_name: botNameInput.value.trim() || "카나나곰",
       user_name: userNameInput.value.trim(),
       honorific: honorificInput.value.trim(),
       onboarded: true,

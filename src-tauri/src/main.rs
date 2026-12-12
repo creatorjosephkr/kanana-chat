@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 const SERVER_PORT: u16 = 8765;
 
@@ -19,6 +19,17 @@ struct SetupProgress {
     title: String,
     message: String,
     percent: Option<u8>,
+}
+
+fn kill_backend(app: &AppHandle) {
+    if let Some(state) = app.try_state::<BackendProcess>() {
+        if let Ok(mut guard) = state.0.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
 }
 
 fn emit_progress(app: &AppHandle, title: &str, message: &str, percent: Option<u8>) {
@@ -326,18 +337,38 @@ fn bootstrap_and_spawn(app: AppHandle) {
         Some(80),
     );
 
-    let child = Command::new(&uv_bin)
-        .args(["run", "python", "server.py"])
-        .current_dir(&backend_dir)
-        .env("KANANA_HOST", "127.0.0.1")
-        .env("KANANA_PORT", SERVER_PORT.to_string())
-        .env("KANANA_DATA_DIR", &data_dir)
-        .env("KANANA_FRONTEND_DIR", &frontend_dir)
-        .env("HF_HOME", &hf_home)
-        .env("UV_CACHE_DIR", &uv_cache)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    let venv_python = if cfg!(windows) {
+        backend_dir.join(".venv").join("Scripts").join("python.exe")
+    } else {
+        backend_dir.join(".venv").join("bin").join("python")
+    };
+
+    let child = if venv_python.exists() {
+        Command::new(&venv_python)
+            .arg("server.py")
+            .current_dir(&backend_dir)
+            .env("KANANA_HOST", "127.0.0.1")
+            .env("KANANA_PORT", SERVER_PORT.to_string())
+            .env("KANANA_DATA_DIR", &data_dir)
+            .env("KANANA_FRONTEND_DIR", &frontend_dir)
+            .env("HF_HOME", &hf_home)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    } else {
+        Command::new(&uv_bin)
+            .args(["run", "python", "server.py"])
+            .current_dir(&backend_dir)
+            .env("KANANA_HOST", "127.0.0.1")
+            .env("KANANA_PORT", SERVER_PORT.to_string())
+            .env("KANANA_DATA_DIR", &data_dir)
+            .env("KANANA_FRONTEND_DIR", &frontend_dir)
+            .env("HF_HOME", &hf_home)
+            .env("UV_CACHE_DIR", &uv_cache)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    };
 
     match child {
         Ok(proc_child) => {
@@ -383,6 +414,13 @@ fn bootstrap_and_spawn(app: AppHandle) {
 fn main() {
     let app = tauri::Builder::default()
         .manage(BackendProcess(Mutex::new(None)))
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                let handle = window.app_handle().clone();
+                kill_backend(&handle);
+                handle.exit(0);
+            }
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             thread::spawn(move || bootstrap_and_spawn(handle));
@@ -392,14 +430,11 @@ fn main() {
         .expect("failed to build KananaGom app");
 
     app.run(|app_handle, event| {
-        if let RunEvent::Exit = event {
-            if let Some(state) = app_handle.try_state::<BackendProcess>() {
-                if let Ok(mut guard) = state.0.lock() {
-                    if let Some(mut child) = guard.take() {
-                        let _ = child.kill();
-                    }
-                }
+        match event {
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => {
+                kill_backend(app_handle);
             }
+            _ => {}
         }
     });
 }
