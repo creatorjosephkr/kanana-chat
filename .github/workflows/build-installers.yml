@@ -58,12 +58,13 @@ jobs:
         if: matrix.ext == 'dmg'
         shell: bash
         run: |
-          python3 -m pip install --quiet dmgbuild
+          python3 -m venv /tmp/dmg-venv
+          /tmp/dmg-venv/bin/pip install --quiet dmgbuild
           VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
           APP_PATH=$(ls -d src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -n 1)
           OUT_NAME="KananaGom-${VERSION}-${{ matrix.asset_suffix }}"
           mkdir -p dist-release
-          dmgbuild \
+          /tmp/dmg-venv/bin/dmgbuild \
             -s src-tauri/installer/dmgbuild_settings.py \
             -D app_path="${APP_PATH}" \
             -D background="src-tauri/installer/dmg-background.png" \
