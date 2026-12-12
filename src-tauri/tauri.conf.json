@@ -36,7 +36,8 @@
     "resources": [
       "../backend/server.py",
       "../backend/pyproject.toml",
-      "../frontend/*"
+      "../frontend/*",
+      "../frontend/spon/*"
     ],
     "macOS": {
       "entitlements": "Entitlements.plist",

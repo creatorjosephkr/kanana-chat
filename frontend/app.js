@@ -94,6 +94,9 @@
   const recTimer = document.getElementById("recTimer");
 
   const resetBtn = document.getElementById("resetBtn");
+  const sponsorBtn = document.getElementById("sponsorBtn");
+  const sponsorModal = document.getElementById("sponsorModal");
+  const closeSponsorBtn = document.getElementById("closeSponsorBtn");
   const settingsBtn = document.getElementById("settingsBtn");
   const profileModal = document.getElementById("profileModal");
   const modalBear = document.getElementById("modalBear");
@@ -104,6 +107,15 @@
   const honorificInput = document.getElementById("honorificInput");
   const honorificChips = document.getElementById("honorificChips");
   const profilePreview = document.getElementById("profilePreview");
+  const updateBanner = document.getElementById("updateBanner");
+  const updateBannerText = document.getElementById("updateBannerText");
+  const updateDownloadLink = document.getElementById("updateDownloadLink");
+  const dismissUpdateBtn = document.getElementById("dismissUpdateBtn");
+  const versionLabel = document.getElementById("versionLabel");
+  const manualUpdateBtn = document.getElementById("manualUpdateBtn");
+  const updateStatusMsg = document.getElementById("updateStatusMsg");
+
+  let latestUpdateVersion = null;
 
   // App State
   let settings = {
@@ -543,6 +555,13 @@
     addWelcomeMessage();
   });
 
+  // Sponsor Modal
+  sponsorBtn.addEventListener("click", () => sponsorModal.classList.remove("hidden"));
+  closeSponsorBtn.addEventListener("click", () => sponsorModal.classList.add("hidden"));
+  sponsorModal.addEventListener("click", (e) => {
+    if (e.target === sponsorModal) sponsorModal.classList.add("hidden");
+  });
+
   // Profile Modal
   settingsBtn.addEventListener("click", () => {
     syncSettingsToUI();
@@ -609,6 +628,60 @@
     });
   }
 
+  // Update Check & Notification
+  async function checkForUpdates(force = false) {
+    if (force) {
+      manualUpdateBtn.disabled = true;
+      manualUpdateBtn.textContent = "확인 중...";
+      updateStatusMsg.classList.add("hidden");
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/update-check${force ? "?force=true" : ""}`);
+      if (!res.ok) throw new Error("check failed");
+      const info = await res.json();
+      if (info.current_version) {
+        versionLabel.textContent = `현재 버전 v${info.current_version}`;
+      }
+      if (info.has_update) {
+        latestUpdateVersion = info.latest_version;
+        const dismissed = localStorage.getItem("kanana_dismissed_update");
+        updateBannerText.textContent = `🎉 새 버전 v${info.latest_version} 출시!`;
+        updateDownloadLink.href = info.download_url || info.release_url;
+        if (force || dismissed !== info.latest_version) {
+          updateBanner.classList.remove("hidden");
+        }
+        if (force) {
+          updateStatusMsg.innerHTML = `새 버전 <strong>v${info.latest_version}</strong>이 있어요! <a href="${info.download_url || info.release_url}" target="_blank" rel="noopener">다운로드하기 →</a>`;
+          updateStatusMsg.classList.remove("hidden");
+        }
+      } else if (force) {
+        updateStatusMsg.textContent = info.error
+          ? `업데이트 확인 실패: 네트워크 상태를 확인해 주세요.`
+          : `현재 최신 버전(v${info.current_version})을 사용 중이에요 🐻`;
+        updateStatusMsg.classList.remove("hidden");
+      }
+    } catch {
+      if (force) {
+        updateStatusMsg.textContent = "업데이트 서버에 연결할 수 없어요.";
+        updateStatusMsg.classList.remove("hidden");
+      }
+    } finally {
+      if (force) {
+        manualUpdateBtn.disabled = false;
+        manualUpdateBtn.textContent = "업데이트 확인";
+      }
+    }
+  }
+
+  dismissUpdateBtn.addEventListener("click", () => {
+    updateBanner.classList.add("hidden");
+    if (latestUpdateVersion) {
+      localStorage.setItem("kanana_dismissed_update", latestUpdateVersion);
+    }
+  });
+
+  manualUpdateBtn.addEventListener("click", () => checkForUpdates(true));
+
   // Poll Backend Health until Model Ready
   async function loadSettings() {
     try {
@@ -630,9 +703,13 @@
         isReady = true;
         statusDot.className = "status-dot";
         devicePill.textContent = (data.device || "CPU").toUpperCase();
+        if (data.app_version) {
+          versionLabel.textContent = `현재 버전 v${data.app_version}`;
+        }
         await loadSettings();
         setupOverlay.classList.add("hidden");
         addWelcomeMessage();
+        checkForUpdates(false);
         if (!settings.onboarded) {
           profileModal.classList.remove("hidden");
         }

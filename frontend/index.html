@@ -64,6 +64,49 @@
 
           <button type="submit" class="primary-btn">저장하고 대화하기</button>
         </form>
+
+        <div class="version-bar">
+          <span class="version-label" id="versionLabel">현재 버전 v1.0.0</span>
+          <button type="button" class="check-update-btn" id="manualUpdateBtn">업데이트 확인</button>
+        </div>
+        <div class="update-status-msg hidden" id="updateStatusMsg"></div>
+      </div>
+    </div>
+
+    <!-- Sponsor Modal -->
+    <div class="modal-backdrop hidden" id="sponsorModal">
+      <div class="modal-card sponsor-card">
+        <div class="modal-header">
+          <div class="sponsor-header-icon">
+            <img src="spon/spon.svg" alt="후원" />
+          </div>
+          <div>
+            <h3>개발자 후원하기</h3>
+            <p>따뜻한 응원이 큰 힘이 됩니다 💛</p>
+          </div>
+          <button class="icon-btn close-btn" id="closeSponsorBtn" title="닫기" aria-label="닫기">✕</button>
+        </div>
+
+        <div class="sponsor-section">
+          <div class="sponsor-title">카카오뱅크 후원</div>
+          <div class="qr-box">
+            <img src="spon/kakaobank.png" alt="카카오뱅크 후원 QR" />
+          </div>
+          <span class="sponsor-caption">카메라 또는 카카오뱅크 앱으로 QR을 스캔해 주세요</span>
+        </div>
+
+        <a
+          class="paypal-card"
+          href="https://www.paypal.com/paypalme/tech1010?locale.x=ko_KR&country.x=KR"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <img src="spon/paypal.png" alt="PayPal 후원" />
+          <div class="paypal-text">
+            <strong>PayPal 후원</strong>
+            <span>클릭하여 PayPal.Me로 이동 →</span>
+          </div>
+        </a>
       </div>
     </div>
 
@@ -89,6 +132,9 @@
             <path d="M3 3v5h5" />
           </svg>
         </button>
+        <button class="icon-btn sponsor-btn" id="sponsorBtn" title="후원하기" aria-label="후원하기">
+          <img src="spon/spon.svg" alt="후원하기" class="sponsor-icon" />
+        </button>
         <button class="icon-btn" id="settingsBtn" title="이름·호칭 설정" aria-label="이름·호칭 설정">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3" />
@@ -97,6 +143,15 @@
         </button>
       </div>
     </header>
+
+    <!-- Update Notification Banner -->
+    <div class="update-banner hidden" id="updateBanner">
+      <span class="update-banner-text" id="updateBannerText">🎉 새 버전이 출시되었어요!</span>
+      <div class="update-banner-actions">
+        <a class="update-dl-btn" id="updateDownloadLink" href="#" target="_blank" rel="noopener">업데이트</a>
+        <button class="update-dismiss-btn" id="dismissUpdateBtn" title="닫기" aria-label="닫기">✕</button>
+      </div>
+    </div>
 
     <!-- Chat Messages -->
     <main class="chat-body" id="chatBody">

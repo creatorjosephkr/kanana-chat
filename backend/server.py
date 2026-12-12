@@ -6,8 +6,11 @@ import json
 import logging
 import math
 import os
+import platform
+import re
 import threading
 import time
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -31,6 +34,7 @@ logging.basicConfig(
 logger = logging.getLogger("kanana-bear")
 
 MODEL_ID = os.environ.get("KANANA_MODEL_ID", "kakaocorp/kanana-2-o-1.3b")
+GITHUB_REPO = os.environ.get("KANANA_GITHUB_REPO", "creatorjosephkr/kanana-chat")
 DATA_DIR = Path(os.environ.get("KANANA_DATA_DIR", Path.home() / ".kanana-bear"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 SETTINGS_PATH = DATA_DIR / "settings.json"
@@ -44,6 +48,104 @@ FRONTEND_DIR = Path(
 MAX_IMAGE_SIDE = 1024
 MAX_HISTORY_TURNS = 12
 TARGET_SR = 16000
+UPDATE_CACHE_TTL_SEC = 600
+
+
+def get_app_version() -> str:
+    env_ver = os.environ.get("KANANA_APP_VERSION", "").strip()
+    if env_ver:
+        return env_ver.lstrip("v")
+    pyproject = Path(__file__).resolve().parent / "pyproject.toml"
+    if pyproject.exists():
+        m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject.read_text(encoding="utf-8"), re.M)
+        if m:
+            return m.group(1).strip().lstrip("v")
+    return "1.0.0"
+
+
+def _parse_semver(ver: str) -> tuple[int, ...]:
+    cleaned = ver.strip().lstrip("v").split("-", 1)[0]
+    parts = [int(p) for p in re.findall(r"\d+", cleaned)]
+    return tuple(parts) if parts else (0,)
+
+
+def _pick_platform_asset_url(assets: list[dict[str, Any]]) -> str | None:
+    sys_name = platform.system().lower()
+    machine = platform.machine().lower()
+    names_urls = [(a.get("name", ""), a.get("browser_download_url", "")) for a in assets]
+
+    if sys_name == "darwin":
+        is_arm = machine in ("arm64", "aarch64")
+        suffix = "aarch64.dmg" if is_arm else "x64.dmg"
+        for name, url in names_urls:
+            if name.lower().endswith(suffix):
+                return url
+        for name, url in names_urls:
+            if name.lower().endswith(".dmg"):
+                return url
+    elif sys_name == "windows":
+        for name, url in names_urls:
+            if name.lower().endswith("-setup.exe"):
+                return url
+        for name, url in names_urls:
+            if name.lower().endswith(".msi"):
+                return url
+    return None
+
+
+_update_cache: dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def check_github_update(force: bool = False) -> dict[str, Any]:
+    current = get_app_version()
+    now = time.time()
+    if (
+        not force
+        and _update_cache["data"] is not None
+        and (now - _update_cache["ts"]) < UPDATE_CACHE_TTL_SEC
+        and _update_cache["data"].get("current_version") == current
+    ):
+        return _update_cache["data"]
+
+    api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+    req = urllib.request.Request(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"KananaBear/{current}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        tag = str(payload.get("tag_name") or "").strip()
+        latest = tag.lstrip("v") or current
+        release_url = payload.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases"
+        assets = payload.get("assets") or []
+        download_url = _pick_platform_asset_url(assets) or release_url
+        result = {
+            "current_version": current,
+            "latest_version": latest,
+            "has_update": _parse_semver(latest) > _parse_semver(current),
+            "release_name": payload.get("name") or f"v{latest}",
+            "release_url": release_url,
+            "download_url": download_url,
+            "error": None,
+        }
+        _update_cache["ts"] = now
+        _update_cache["data"] = result
+        return result
+    except Exception as exc:
+        logger.warning("Update check failed: %s", exc)
+        return {
+            "current_version": current,
+            "latest_version": current,
+            "has_update": False,
+            "release_name": f"v{current}",
+            "release_url": f"https://github.com/{GITHUB_REPO}/releases",
+            "download_url": f"https://github.com/{GITHUB_REPO}/releases",
+            "error": str(exc),
+        }
 
 
 class UserSettings(BaseModel):
@@ -279,9 +381,16 @@ async def get_health() -> JSONResponse:
             "device": state.device,
             "dtype": state.dtype,
             "model_id": MODEL_ID,
+            "app_version": get_app_version(),
             "error": state.error,
         }
     )
+
+
+@app.get("/api/update-check")
+async def get_update_check(force: bool = False) -> JSONResponse:
+    data = await asyncio.to_thread(check_github_update, force)
+    return JSONResponse(data)
 
 
 @app.get("/api/settings")
