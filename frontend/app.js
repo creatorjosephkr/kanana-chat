@@ -220,6 +220,71 @@
     chatBody.scrollTop = chatBody.scrollHeight;
   }
 
+  // Safe Markdown + KaTeX (Math & Science/Chemistry via mhchem) renderer
+  function renderMarkdownWithMath(rawText) {
+    if (!rawText) return "";
+    const text = String(rawText);
+
+    // 1. Protect code blocks & inline code so $ inside code is untouched
+    const codeTokens = [];
+    let work = text.replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => {
+      const idx = codeTokens.length;
+      codeTokens.push(m);
+      return `@@CODE_TOKEN_${idx}@@`;
+    });
+
+    // 2. Extract LaTeX math expressions (display first, then inline)
+    const mathTokens = [];
+    const pushMath = (expr, displayMode) => {
+      const idx = mathTokens.length;
+      mathTokens.push({ expr: expr.trim(), displayMode });
+      return `@@MATH_TOKEN_${idx}@@`;
+    };
+
+    work = work.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => pushMath(expr, true));
+    work = work.replace(/\\\[([\s\S]+?)\\\]/g, (_, expr) => pushMath(expr, true));
+    work = work.replace(/\\\(([\s\S]+?)\\\)/g, (_, expr) => pushMath(expr, false));
+    work = work.replace(/(^|[^\\$])\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/g, (m, pre, expr) => {
+      return `${pre}${pushMath(expr, false)}`;
+    });
+
+    // 3. Escape raw HTML opening tags outside code blocks for XSS safety (preserves '>' blockquotes)
+    work = work.replace(/</g, "&lt;");
+
+    // 4. Restore code blocks before Markdown parsing
+    work = work.replace(/@@CODE_TOKEN_(\d+)@@/g, (_, i) => codeTokens[Number(i)]);
+
+    // 5. Parse Markdown
+    let html = work;
+    if (window.marked?.parse) {
+      html = window.marked.parse(work, { breaks: true, gfm: true });
+    } else {
+      html = work.replace(/\n/g, "<br>");
+    }
+
+    // 6. Render math tokens with KaTeX (+ mhchem for chemistry/science)
+    html = html.replace(/@@MATH_TOKEN_(\d+)@@/g, (_, i) => {
+      const item = mathTokens[Number(i)];
+      if (!item) return "";
+      if (window.katex?.renderToString) {
+        try {
+          return window.katex.renderToString(item.expr, {
+            displayMode: item.displayMode,
+            throwOnError: false,
+            strict: false,
+          });
+        } catch {
+          return item.expr;
+        }
+      }
+      return item.expr;
+    });
+
+    // 7. Ensure external links open safely in new tab
+    html = html.replace(/<a\s+href=/gi, '<a target="_blank" rel="noopener noreferrer" href=');
+    return html;
+  }
+
   function appendBotMessage(text, isTyping = false) {
     const row = document.createElement("div");
     row.className = "msg-row bot";
@@ -243,7 +308,8 @@
     if (isTyping) {
       bubble.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div>`;
     } else {
-      bubble.textContent = text;
+      bubble.classList.add("md-body");
+      bubble.innerHTML = renderMarkdownWithMath(text);
     }
 
     const time = document.createElement("span");

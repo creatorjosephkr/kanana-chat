@@ -272,6 +272,118 @@ html, body {
   border-top-left-radius: 4px;
 }
 
+/* Markdown & KaTeX Math/Science Styling inside Bot Bubble */
+.bubble.md-body {
+  white-space: normal;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.bubble.md-body > *:first-child {
+  margin-top: 0;
+}
+
+.bubble.md-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.bubble.md-body p {
+  margin: 0 0 6px;
+}
+
+.bubble.md-body h1,
+.bubble.md-body h2,
+.bubble.md-body h3,
+.bubble.md-body h4 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--kakao-brown);
+  margin: 8px 0 4px;
+}
+
+.bubble.md-body ul,
+.bubble.md-body ol {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+}
+
+.bubble.md-body li {
+  margin: 2px 0;
+}
+
+.bubble.md-body blockquote {
+  margin: 6px 0;
+  padding: 4px 10px;
+  border-left: 3px solid var(--kakao-yellow);
+  background: #FFFDF0;
+  color: #4A3B2C;
+  border-radius: 0 6px 6px 0;
+}
+
+.bubble.md-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  background: #F2F4F7;
+  color: #3C1E1E;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.bubble.md-body pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  background: #23272E;
+  color: #F3F5F7;
+  border-radius: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.bubble.md-body pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.bubble.md-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 6px 0;
+  font-size: 12px;
+}
+
+.bubble.md-body th,
+.bubble.md-body td {
+  border: 1px solid #E2E7ED;
+  padding: 4px 7px;
+  text-align: left;
+}
+
+.bubble.md-body th {
+  background: #FFF9DB;
+  color: var(--kakao-brown);
+  font-weight: 700;
+}
+
+.bubble.md-body hr {
+  border: none;
+  border-top: 1px solid #E8ECF0;
+  margin: 8px 0;
+}
+
+.bubble.md-body .katex-display {
+  margin: 8px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+
+.bubble.md-body .katex {
+  font-size: 1.02em;
+}
+
 .msg-row.user .bubble {
   background: var(--kakao-yellow);
   color: var(--kakao-brown);
