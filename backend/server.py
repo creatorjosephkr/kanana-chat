@@ -76,20 +76,19 @@ def _pick_platform_asset_url(assets: list[dict[str, Any]]) -> str | None:
 
     if sys_name == "darwin":
         is_arm = machine in ("arm64", "aarch64")
-        suffix = "aarch64.dmg" if is_arm else "x64.dmg"
-        for name, url in names_urls:
-            if name.lower().endswith(suffix):
-                return url
+        suffixes = ("macos-arm.dmg", "aarch64.dmg") if is_arm else ("macos-intel.dmg", "x64.dmg")
+        for suffix in suffixes:
+            for name, url in names_urls:
+                if name.lower().endswith(suffix):
+                    return url
         for name, url in names_urls:
             if name.lower().endswith(".dmg"):
                 return url
     elif sys_name == "windows":
-        for name, url in names_urls:
-            if name.lower().endswith("-setup.exe"):
-                return url
-        for name, url in names_urls:
-            if name.lower().endswith(".msi"):
-                return url
+        for suffix in ("windows.exe", "-setup.exe", ".exe", ".msi"):
+            for name, url in names_urls:
+                if name.lower().endswith(suffix):
+                    return url
     return None
 
 

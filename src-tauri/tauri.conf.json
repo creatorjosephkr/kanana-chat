@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "KananaBear",
+  "productName": "mini-Kanana",
   "version": "1.0.0",
-  "identifier": "com.kananabear.chatbot",
+  "identifier": "com.minikanana.chatbot",
   "build": {
     "frontendDist": "../frontend"
   },
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "나나곰 — 카나나 챗봇",
+        "title": "미니카나나 (mini-Kanana)",
         "width": 430,
         "height": 720,
         "minWidth": 360,
@@ -25,7 +25,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["dmg", "nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,7 +41,31 @@
     ],
     "macOS": {
       "entitlements": "Entitlements.plist",
-      "infoPlist": "Info.plist"
+      "infoPlist": "Info.plist",
+      "dmg": {
+        "background": "installer/dmg-background.png",
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 215
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 215
+        }
+      }
+    },
+    "windows": {
+      "nsis": {
+        "languages": ["Korean", "English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/nsis-header.bmp",
+        "sidebarImage": "installer/nsis-sidebar.bmp"
+      }
     }
   }
 }

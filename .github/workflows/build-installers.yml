@@ -17,13 +17,19 @@ jobs:
         include:
           - platform: macos-latest
             target: aarch64-apple-darwin
-            label: macOS-Apple-Silicon-arm64
+            label: macOS-ARM
+            ext: dmg
+            asset_suffix: macOS-ARM.dmg
           - platform: macos-latest
             target: x86_64-apple-darwin
-            label: macOS-Intel-x64
+            label: macOS-intel
+            ext: dmg
+            asset_suffix: macOS-intel.dmg
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
-            label: Windows-x64
+            label: Windows
+            ext: exe
+            asset_suffix: Windows.exe
 
     runs-on: ${{ matrix.platform }}
     name: Build ${{ matrix.label }}
@@ -48,19 +54,20 @@ jobs:
       - name: Build Tauri installer (${{ matrix.label }})
         run: cargo tauri build --target ${{ matrix.target }}
 
-      - name: Stage release files
+      - name: Stage release files with final naming
         shell: bash
         run: |
+          VERSION=$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])' 2>/dev/null || python -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')
+          OUT_NAME="mini-Kanana-${VERSION}-${{ matrix.asset_suffix }}"
           mkdir -p dist-release
-          for f in \
-            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg \
-            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe \
-            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi; do
-            if [ -f "$f" ]; then
-              cp "$f" dist-release/
-            fi
-          done
-          ls -la dist-release/
+          FOUND=""
+          if [ "${{ matrix.ext }}" = "dmg" ]; then
+            FOUND=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg | head -n 1)
+          else
+            FOUND=$(ls src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe | head -n 1)
+          fi
+          cp "$FOUND" "dist-release/${OUT_NAME}"
+          ls -lh dist-release/
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -80,21 +87,21 @@ jobs:
           merge-multiple: true
 
       - name: List release assets
-        run: ls -la release-assets/
+        run: ls -lh release-assets/
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "KananaBear ${{ github.ref_name }}"
+          name: "미니카나나 (mini-Kanana) ${{ github.ref_name }}"
           generate_release_notes: true
           body: |
-            🐻 **나나곰 (KananaBear) ${{ github.ref_name }}**
+            🐻 **미니카나나 (mini-Kanana) ${{ github.ref_name }}**
 
             카카오 `kakaocorp/kanana-2-o-1.3b` 기반 텍스트·이미지·음성 옴니모달 미니 챗봇입니다.
             설치 파일 하나만 실행하면 최초 실행 시 필요한 Python 환경과 AI 모델을 자동으로 설치합니다.
 
             ### 플랫폼별 설치 파일
-            - **macOS (Apple Silicon / M1~M4)**: `*_aarch64.dmg`
-            - **macOS (Intel)**: `*_x64.dmg`
-            - **Windows (64-bit)**: `*-setup.exe` 또는 `*.msi`
+            - **macOS (Apple Silicon / M1~M4)**: `mini-Kanana-1.0.0-macOS-ARM.dmg`
+            - **macOS (Intel)**: `mini-Kanana-1.0.0-macOS-intel.dmg`
+            - **Windows (64-bit)**: `mini-Kanana-1.0.0-Windows.exe`
           files: release-assets/*
