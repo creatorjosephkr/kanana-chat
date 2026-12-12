@@ -453,7 +453,14 @@ html, body {
   align-items: flex-end;
 }
 
-.msg-copy-btn {
+.msg-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.msg-copy-btn,
+.msg-download-btn {
   width: 20px;
   height: 20px;
   border: none;
@@ -469,17 +476,22 @@ html, body {
 }
 
 .msg-row:hover .msg-copy-btn,
+.msg-row:hover .msg-download-btn,
 .msg-copy-btn:focus-visible,
-.msg-copy-btn.copied {
+.msg-download-btn:focus-visible,
+.msg-copy-btn.copied,
+.msg-download-btn.copied {
   opacity: 1;
 }
 
-.msg-copy-btn:hover {
+.msg-copy-btn:hover,
+.msg-download-btn:hover {
   background: rgba(60, 30, 30, 0.1);
   color: var(--kakao-brown);
 }
 
-.msg-copy-btn.copied {
+.msg-copy-btn.copied,
+.msg-download-btn.copied {
   color: #1F7A3E;
 }
 

@@ -219,30 +219,54 @@
   }
 
   const COPY_ICON_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+  const DOWNLOAD_ICON_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
   const CHECK_ICON_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
-  function createMessageCopyButton(rawText) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "msg-copy-btn";
-    btn.title = "메시지 복사";
-    btn.setAttribute("aria-label", "메시지 복사");
-    btn.innerHTML = COPY_ICON_SVG;
-    btn.addEventListener("click", async () => {
+  function createMessageActions(rawText) {
+    const wrap = document.createElement("div");
+    wrap.className = "msg-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "msg-copy-btn";
+    copyBtn.title = "메시지 복사";
+    copyBtn.setAttribute("aria-label", "메시지 복사");
+    copyBtn.innerHTML = COPY_ICON_SVG;
+    copyBtn.addEventListener("click", async () => {
       const ok = await copyTextToClipboard(rawText);
       if (ok) {
-        btn.classList.add("copied");
-        btn.innerHTML = CHECK_ICON_SVG;
+        copyBtn.classList.add("copied");
+        copyBtn.innerHTML = CHECK_ICON_SVG;
         showToast("메시지를 복사했어요");
         setTimeout(() => {
-          btn.classList.remove("copied");
-          btn.innerHTML = COPY_ICON_SVG;
+          copyBtn.classList.remove("copied");
+          copyBtn.innerHTML = COPY_ICON_SVG;
         }, 1500);
       } else {
         showToast("복사에 실패했어요");
       }
     });
-    return btn;
+
+    const dlBtn = document.createElement("button");
+    dlBtn.type = "button";
+    dlBtn.className = "msg-download-btn";
+    dlBtn.title = "메시지 마크다운(.md) 다운로드";
+    dlBtn.setAttribute("aria-label", "메시지 마크다운 다운로드");
+    dlBtn.innerHTML = DOWNLOAD_ICON_SVG;
+    dlBtn.addEventListener("click", async () => {
+      const filename = makeExportFilename("KananaGom-msg");
+      await saveMarkdownFile(String(rawText).trimEnd() + "\n", filename);
+      dlBtn.classList.add("copied");
+      dlBtn.innerHTML = CHECK_ICON_SVG;
+      setTimeout(() => {
+        dlBtn.classList.remove("copied");
+        dlBtn.innerHTML = DOWNLOAD_ICON_SVG;
+      }, 1500);
+    });
+
+    wrap.appendChild(copyBtn);
+    wrap.appendChild(dlBtn);
+    return wrap;
   }
 
   function buildConversationMarkdown() {
@@ -283,31 +307,14 @@
     return lines.join("\n").trimEnd() + "\n";
   }
 
-  function makeExportFilename() {
+  function makeExportFilename(prefix = "KananaGom") {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-    return `KananaGom-${stamp}.md`;
+    return `${prefix}-${stamp}.md`;
   }
 
-  async function copyConversation() {
-    const md = buildConversationMarkdown();
-    if (!md) {
-      showToast("복사할 대화 내용이 아직 없어요");
-      return;
-    }
-    const ok = await copyTextToClipboard(md);
-    showToast(ok ? "전체 대화 내용을 복사했어요" : "복사에 실패했어요");
-  }
-
-  async function downloadConversationMarkdown() {
-    const md = buildConversationMarkdown();
-    if (!md) {
-      showToast("다운로드할 대화 내용이 아직 없어요");
-      return;
-    }
-    const filename = makeExportFilename();
-
+  async function saveMarkdownFile(md, filename) {
     if (window.__TAURI__) {
       try {
         const res = await fetch(`${API_BASE}/api/export-markdown`, {
@@ -333,6 +340,25 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`마크다운 저장됨: ${filename}`);
+  }
+
+  async function copyConversation() {
+    const md = buildConversationMarkdown();
+    if (!md) {
+      showToast("복사할 대화 내용이 아직 없어요");
+      return;
+    }
+    const ok = await copyTextToClipboard(md);
+    showToast(ok ? "전체 대화 내용을 복사했어요" : "복사에 실패했어요");
+  }
+
+  async function downloadConversationMarkdown() {
+    const md = buildConversationMarkdown();
+    if (!md) {
+      showToast("다운로드할 대화 내용이 아직 없어요");
+      return;
+    }
+    await saveMarkdownFile(md, makeExportFilename("KananaGom"));
   }
 
   function addWelcomeMessage() {
@@ -390,7 +416,7 @@
     const meta = document.createElement("div");
     meta.className = "msg-meta";
     if (text) {
-      meta.appendChild(createMessageCopyButton(text));
+      meta.appendChild(createMessageActions(text));
     }
 
     const time = document.createElement("span");
@@ -501,7 +527,7 @@
     const meta = document.createElement("div");
     meta.className = "msg-meta";
     if (!isTyping && text) {
-      meta.appendChild(createMessageCopyButton(text));
+      meta.appendChild(createMessageActions(text));
     }
 
     const time = document.createElement("span");
