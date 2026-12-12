@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::Serialize;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,18 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 const SERVER_PORT: u16 = 8765;
+
+fn new_command<S: AsRef<OsStr>>(program: S) -> Command {
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
 
 struct BackendProcess(Mutex<Option<Child>>);
 
@@ -148,7 +161,7 @@ fn download_uv_binary(app: &AppHandle, bin_dir: &Path) -> Result<PathBuf, String
     let target_uv = bin_dir.join(uv_name);
 
     if cfg!(windows) {
-        let out = Command::new("powershell")
+        let out = new_command("powershell")
             .args([
                 "-NoProfile",
                 "-ExecutionPolicy",
@@ -169,7 +182,7 @@ fn download_uv_binary(app: &AppHandle, bin_dir: &Path) -> Result<PathBuf, String
             ));
         }
     } else {
-        let out = Command::new("/usr/bin/tar")
+        let out = new_command("/usr/bin/tar")
             .args([
                 "-xzf",
                 archive_path.to_str().unwrap_or("uv.tar.gz"),
@@ -303,7 +316,7 @@ fn bootstrap_and_spawn(app: AppHandle) {
             Some(45),
         );
 
-        let sync_out = Command::new(&uv_bin)
+        let sync_out = new_command(&uv_bin)
             .args(["sync", "--python", "3.12", "--no-dev"])
             .current_dir(&backend_dir)
             .env("UV_LINK_MODE", "copy")
@@ -344,7 +357,7 @@ fn bootstrap_and_spawn(app: AppHandle) {
     };
 
     let child = if venv_python.exists() {
-        Command::new(&venv_python)
+        new_command(&venv_python)
             .arg("server.py")
             .current_dir(&backend_dir)
             .env("KANANA_HOST", "127.0.0.1")
@@ -356,7 +369,7 @@ fn bootstrap_and_spawn(app: AppHandle) {
             .stderr(Stdio::null())
             .spawn()
     } else {
-        Command::new(&uv_bin)
+        new_command(&uv_bin)
             .args(["run", "python", "server.py"])
             .current_dir(&backend_dir)
             .env("KANANA_HOST", "127.0.0.1")
