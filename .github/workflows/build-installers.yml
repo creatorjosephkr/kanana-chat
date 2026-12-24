@@ -124,9 +124,9 @@ jobs:
             설치 파일 하나만 실행하면 최초 실행 시 필요한 Python 환경과 AI 모델을 자동으로 설치합니다.
 
             ### 플랫폼별 설치 파일
-            - **macOS (Apple Silicon / M1~M4)**: `KananaGom-1.0.0-macOS-ARM.dmg`
-            - **macOS (Intel)**: `KananaGom-1.0.0-macOS-intel.dmg`
-            - **Windows (64-bit)**: `KananaGom-1.0.0-Windows.exe`
+            - **macOS (Apple Silicon / M1~M4)**: `KananaGom-1.1.0-macOS-ARM.dmg` (Apple 개발자 서명 및 공증 완료)
+            - **macOS (Intel)**: `KananaGom-1.1.0-macOS-intel.dmg` (Apple 개발자 서명 및 공증 완료)
+            - **Windows (64-bit)**: `KananaGom-1.1.0-Windows.exe`
 
-            > **macOS 최초 실행 안내**: Apple 공증 인증서가 없는 오픈소스 빌드이므로 "손상되었기 때문에 열 수 없습니다" 경고가 뜨면 응용 프로그램 폴더에 복사 후 터미널에서 `xattr -cr /Applications/KananaGom.app`을 1회 실행해 주세요.
+            > **Windows 설치 안내**: SmartScreen 경고가 뜨면 `추가 정보` → `실행`을 눌러 설치해 주세요.
           files: release-assets/*

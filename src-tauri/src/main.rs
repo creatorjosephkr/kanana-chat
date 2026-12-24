@@ -141,7 +141,7 @@ fn download_uv_binary(app: &AppHandle, bin_dir: &Path) -> Result<PathBuf, String
 
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(120))
-        .user_agent("KananaGom/1.0.0")
+        .user_agent("KananaGom/1.1.0")
         .build()
         .map_err(|e| format!("HTTP 클라이언트 오류: {}", e))?;
 

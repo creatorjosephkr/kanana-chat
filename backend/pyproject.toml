@@ -1,6 +1,6 @@
 [project]
 name = "kanana-bear-backend"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local multimodal inference server for kakaocorp/kanana-2-o-1.3b"
 requires-python = ">=3.11,<3.13"
 dependencies = [

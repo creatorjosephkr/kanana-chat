@@ -66,7 +66,7 @@ def get_app_version() -> str:
         m = re.search(r'^version\s*=\s*"([^"]+)"', pyproject.read_text(encoding="utf-8"), re.M)
         if m:
             return m.group(1).strip().lstrip("v")
-    return "1.0.0"
+    return "1.1.0"
 
 
 def _parse_semver(ver: str) -> tuple[int, ...]:

@@ -6,6 +6,7 @@ backend/.venv/
 
 # Rust / Tauri
 src-tauri/target/
+dist-release/
 
 # OS / IDE
 .DS_Store

@@ -1,6 +1,6 @@
 [package]
 name = "kanana-bear"
-version = "1.0.0"
+version = "1.1.0"
 description = "Kanana-2-o Bear Multimodal Chatbot"
 authors = ["Kanana Bear"]
 edition = "2021"
